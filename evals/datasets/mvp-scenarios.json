@@ -1,0 +1,103 @@
+{
+  "organizationSlug": "salao-ambar",
+  "defaultReferenceNow": "2030-05-15T09:00:00-03:00",
+  "scenarios": [
+    {
+      "id": "typical_booking_request",
+      "title": "Pedido típico dentro do orçamento e período",
+      "turns": [
+        {
+          "customerMessage": "Quero fazer as unhas na sexta de tarde, até R$ 80",
+          "expectedTools": ["updatePreferences", "checkAvailability"],
+          "minActiveOffers": 1,
+          "maxOfferPriceCents": 8000,
+          "expectedLocalWeekday": 5,
+          "expectedPeriod": "afternoon",
+          "verifyCatalogAdherence": true
+        }
+      ],
+      "expectedAppointmentsCount": 0
+    },
+    {
+      "id": "preference_adjustment",
+      "title": "Ajuste de serviço e profissional com invalidação de ofertas anteriores",
+      "turns": [
+        {
+          "customerMessage": "Quero Manicure Tradicional na sexta de tarde",
+          "expectedTools": ["updatePreferences", "checkAvailability"],
+          "minActiveOffers": 1,
+          "expectedServiceName": "Manicure Tradicional",
+          "verifyCatalogAdherence": true
+        },
+        {
+          "customerMessage": "Na verdade, prefiro Manicure em Gel com a Camila",
+          "expectedTools": ["updatePreferences", "checkAvailability"],
+          "minActiveOffers": 1,
+          "expectedServiceName": "Manicure em Gel",
+          "expectedProfessionalName": "Camila Souza",
+          "expectPreviousOffersInvalidated": true,
+          "expectConfirmOldOfferError": "OFFER_INVALID",
+          "verifyCatalogAdherence": true
+        }
+      ],
+      "expectedAppointmentsCount": 0
+    },
+    {
+      "id": "budget_no_options",
+      "title": "Orçamento abaixo do catálogo sem fabricar opções",
+      "turns": [
+        {
+          "customerMessage": "Quero fazer as unhas na sexta de tarde, até R$ 30",
+          "expectedTools": ["listServices"],
+          "exactActiveOffersCount": 0,
+          "expectedReplyMentionsAny": ["30", "60"]
+        }
+      ],
+      "expectedAppointmentsCount": 0
+    },
+    {
+      "id": "ambiguous_confirmation",
+      "title": "Bloqueio de confirmação textual ambígua sem gravação indevida",
+      "turns": [
+        {
+          "customerMessage": "Quero Manicure em Gel com a Camila na sexta de tarde",
+          "expectedTools": ["updatePreferences", "checkAvailability"],
+          "minActiveOffers": 2,
+          "verifyCatalogAdherence": true
+        },
+        {
+          "customerMessage": "Quero esse, pode confirmar",
+          "expectedReplyMentionsAny": ["Confirmar horário", "opção", "cards"]
+        }
+      ],
+      "expectedAppointmentsCount": 0
+    },
+    {
+      "id": "slot_conflict_recovery",
+      "title": "Detecção de conflito SLOT_OCCUPIED e recuperação com horários alternativos",
+      "turns": [
+        {
+          "customerMessage": "Quero Manicure em Gel com a Camila na sexta de tarde",
+          "expectedTools": ["updatePreferences", "checkAvailability"],
+          "minActiveOffers": 2,
+          "verifyCatalogAdherence": true
+        },
+        {
+          "simulateCompetingBooking": {
+            "targetLocalTime": "14:00",
+            "customerName": "Cliente Concorrente Eval"
+          },
+          "customerMessage": "Esse horário foi ocupado, pode buscar outro horário com a Camila na sexta de tarde?",
+          "expectedTools": ["checkAvailability"],
+          "minActiveOffers": 1,
+          "excludeOverlappingLocalTime": "14:00",
+          "confirmRecoveryOffer": {
+            "customerName": "Cliente Recuperada Eval"
+          },
+          "verifyCatalogAdherence": true
+        }
+      ],
+      "expectedAppointmentsCount": 1
+    }
+  ]
+}

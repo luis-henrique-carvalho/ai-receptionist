@@ -91,3 +91,69 @@ export const GetConversationOffersInputSchema = z.object({
   conversationId: z.string().uuid(),
   activeOnly: z.boolean().optional().default(false),
 });
+
+export const AgendaQuerySchema = z.object({
+  organizationSlug: z.string().trim().min(1).optional(),
+  professionalId: z.string().uuid().optional(),
+  status: AppointmentStatusSchema.optional().default("confirmed"),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must follow YYYY-MM-DD format")
+    .optional(),
+});
+
+export type AgendaQueryInput = z.input<typeof AgendaQuerySchema>;
+
+export type AgendaOrganizationDTO = {
+  id: string;
+  slug: string;
+  name: string;
+  timezone: string;
+  role: string;
+};
+
+export type AgendaUserDTO = {
+  id: string;
+  name: string;
+  email: string;
+};
+
+export type AgendaProfessionalDTO = {
+  id: string;
+  name: string;
+  active: boolean;
+};
+
+export type AgendaServiceDTO = {
+  id: string;
+  name: string;
+  priceCents: number;
+  durationMinutes: number;
+  active: boolean;
+};
+
+export type AgendaAppointmentDTO = {
+  id: string;
+  organizationId: string;
+  offerId: string;
+  conversationId: string;
+  serviceId: string;
+  serviceName: string;
+  professionalId: string;
+  professionalName: string;
+  customerName: string;
+  startsAt: string;
+  endsAt: string;
+  confirmedPriceCents: number;
+  confirmedDurationMinutes: number;
+  status: AppointmentStatus;
+  createdAt: string;
+};
+
+export type AgendaResponseDTO = {
+  organization: AgendaOrganizationDTO;
+  user: AgendaUserDTO;
+  professionals: AgendaProfessionalDTO[];
+  services: AgendaServiceDTO[];
+  appointments: AgendaAppointmentDTO[];
+};

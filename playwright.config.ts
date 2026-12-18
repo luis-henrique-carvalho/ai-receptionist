@@ -3,6 +3,14 @@ import { defineConfig, devices } from "@playwright/test";
 const port = Number(process.env.PORT ?? 3005);
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${port}`;
 
+const webServerEnv = Object.fromEntries(
+  Object.entries({
+    ...process.env,
+    AI_PROVIDER: process.env.AI_PROVIDER || "mock",
+    DEMO_REFERENCE_NOW: process.env.DEMO_REFERENCE_NOW || "2030-05-15T09:00:00-03:00",
+  }).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+);
+
 export default defineConfig({
   testDir: "./tests/e2e",
   testMatch: "**/*.spec.ts",
@@ -26,5 +34,6 @@ export default defineConfig({
     url: `${baseURL}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    env: webServerEnv,
   },
 });

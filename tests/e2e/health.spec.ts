@@ -9,5 +9,5 @@ test("pagina inicial e healthcheck respondem corretamente", async ({ page, reque
   });
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "AI Receptionist" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Salão Âmbar (Demo)" })).toBeVisible();
 });

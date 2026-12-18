@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   Calendar,
@@ -407,15 +408,20 @@ export function ChatWorkbench({ initialState }: ChatWorkbenchProps) {
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isBusy}
-          onClick={() => void handleResetConversation()}
-        >
-          <RefreshCw className="size-4" aria-hidden="true" />
-          Nova conversa
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/agenda">Área da equipe</Link>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isBusy}
+            onClick={() => void handleResetConversation()}
+          >
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Nova conversa
+          </Button>
+        </div>
       </header>
 
       {errorMessage ? (

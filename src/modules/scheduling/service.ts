@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { StaffMembershipDTO, StaffUserDTO } from "@/modules/auth/schemas";
 import { getConversation } from "@/modules/conversations/service";
 import { getOrganizationById } from "@/modules/organizations/service";
 import type { ProfessionalDTO } from "@/modules/professionals/schemas";
@@ -22,11 +23,14 @@ import {
   type AvailableSlot,
 } from "./rules";
 import {
+  AgendaQuerySchema,
   ConfirmOfferInputSchema,
   FindOffersInputSchema,
   GetConversationOffersInputSchema,
   ListAppointmentsInputSchema,
+  type AgendaResponseDTO,
   type AppointmentDTO,
+  type AppointmentStatus,
   type ConfirmOfferInput,
   type ConfirmOfferResult,
   type FindOffersInput,
@@ -253,4 +257,94 @@ export async function getConversationOffers(
   return findOffersByConversation(parsed.organizationId, parsed.conversationId, {
     activeOnly: parsed.activeOnly,
   });
+}
+
+/**
+ * Loads the serialized staff agenda payload for an already-authorized organization membership.
+ */
+export async function getOrganizationAgenda(params: {
+  organization: StaffMembershipDTO;
+  user: StaffUserDTO;
+  filters?: {
+    professionalId?: string;
+    status?: AppointmentStatus;
+    date?: string;
+  };
+}): Promise<AgendaResponseDTO> {
+  const parsedFilters = AgendaQuerySchema.parse({
+    organizationSlug: params.organization.organizationSlug,
+    professionalId: params.filters?.professionalId,
+    status: params.filters?.status,
+    date: params.filters?.date,
+  });
+
+  let startDate: Date | undefined;
+  let endDate: Date | undefined;
+  if (parsedFilters.date) {
+    startDate = convertLocalToUtc(parsedFilters.date, "00:00", params.organization.timezone);
+    const nextLocalDate = addDaysToLocalDate(parsedFilters.date, 1);
+    endDate = convertLocalToUtc(nextLocalDate, "00:00", params.organization.timezone);
+  }
+
+  const [professionals, services, appointments] = await Promise.all([
+    listProfessionals({
+      organizationId: params.organization.organizationId,
+      activeOnly: true,
+    }),
+    listServices({
+      organizationId: params.organization.organizationId,
+      activeOnly: true,
+    }),
+    listAppointments({
+      organizationId: params.organization.organizationId,
+      professionalId: parsedFilters.professionalId,
+      status: parsedFilters.status,
+      startDate,
+      endDate,
+    }),
+  ]);
+
+  return {
+    organization: {
+      id: params.organization.organizationId,
+      slug: params.organization.organizationSlug,
+      name: params.organization.organizationName,
+      timezone: params.organization.timezone,
+      role: params.organization.role,
+    },
+    user: {
+      id: params.user.id,
+      name: params.user.name,
+      email: params.user.email,
+    },
+    professionals: professionals.map((prof) => ({
+      id: prof.id,
+      name: prof.name,
+      active: prof.active,
+    })),
+    services: services.map((service) => ({
+      id: service.id,
+      name: service.name,
+      priceCents: service.priceCents,
+      durationMinutes: service.durationMinutes,
+      active: service.active,
+    })),
+    appointments: appointments.map((appointment) => ({
+      id: appointment.id,
+      organizationId: appointment.organizationId,
+      offerId: appointment.offerId,
+      conversationId: appointment.conversationId,
+      serviceId: appointment.serviceId,
+      serviceName: appointment.serviceName,
+      professionalId: appointment.professionalId,
+      professionalName: appointment.professionalName,
+      customerName: appointment.customerName,
+      startsAt: appointment.startsAt.toISOString(),
+      endsAt: appointment.endsAt.toISOString(),
+      confirmedPriceCents: appointment.confirmedPriceCents,
+      confirmedDurationMinutes: appointment.confirmedDurationMinutes,
+      status: appointment.status,
+      createdAt: appointment.createdAt.toISOString(),
+    })),
+  };
 }

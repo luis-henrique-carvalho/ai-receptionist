@@ -14,7 +14,7 @@
     "db:seed": "tsx src/db/seed.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "evals": "tsx evals/run-evals.ts"
+    "evals": "tsx --conditions=react-server evals/run-evals.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^1.2.19",
