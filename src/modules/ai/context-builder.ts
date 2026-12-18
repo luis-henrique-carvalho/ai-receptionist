@@ -6,10 +6,10 @@ import type {
   ConversationWithMessagesDTO,
   MessageDTO,
 } from "@/modules/conversations/schemas";
-import type { OrganizationDTO } from "@/modules/organizations/schemas";
+import type { AIConfigurationDTO, OrganizationDTO } from "@/modules/organizations/schemas";
 import type { ProfessionalDTO } from "@/modules/professionals/schemas";
 import { addDaysToLocalDate, getLocalPartsInTimezone } from "@/modules/scheduling/rules";
-import type { TimeSlotOfferDTO } from "@/modules/scheduling/schemas";
+import type { AppointmentDTO, TimeSlotOfferDTO } from "@/modules/scheduling/schemas";
 import { formatDurationMinutes, formatPriceCents } from "@/modules/services/rules";
 import type { ServiceDTO } from "@/modules/services/schemas";
 
@@ -102,6 +102,23 @@ function formatActiveOffersSummary(offers: readonly TimeSlotOfferDTO[], timezone
     .join("\n");
 }
 
+function formatActiveAppointmentsSummary(
+  appointments: readonly AppointmentDTO[],
+  timezone: string,
+): string {
+  if (appointments.length === 0) {
+    return "Nenhuma reserva confirmada nesta conversa/cliente.";
+  }
+
+  return appointments
+    .map((appt) => {
+      const localParts = getLocalPartsInTimezone(appt.startsAt, timezone);
+      const weekday = PT_BR_WEEKDAYS[localParts.dayOfWeek] ?? "";
+      return `- Reserva ${appt.id}: ${appt.serviceName} com ${appt.professionalName} em ${localParts.localDate} (${weekday}) às ${localParts.localTime} (${formatPriceCents(appt.confirmedPriceCents)})`;
+    })
+    .join("\n");
+}
+
 /**
  * Converts recent conversation history into Vercel AI SDK ModelMessage entries,
  * ensuring the current customer message is present once at the end.
@@ -150,6 +167,8 @@ export function buildReceptionistContext(params: {
   services: readonly ServiceDTO[];
   professionals: readonly ProfessionalDTO[];
   activeOffers: readonly TimeSlotOfferDTO[];
+  activeAppointments?: readonly AppointmentDTO[];
+  aiConfig?: AIConfigurationDTO;
   currentMessage: string;
   referenceNow: Date;
 }): ReceptionistContext {
@@ -159,24 +178,34 @@ export function buildReceptionistContext(params: {
     services,
     professionals,
     activeOffers,
+    activeAppointments = [],
+    aiConfig,
     currentMessage,
     referenceNow,
   } = params;
 
   const localNow = getLocalPartsInTimezone(referenceNow, organization.timezone);
   const weekday = PT_BR_WEEKDAYS[localNow.dayOfWeek] ?? "";
+  const toneOfVoice = aiConfig?.toneOfVoice || "cordial, claro e objetivo";
+  const minCancelHours = aiConfig?.minCancelNoticeHours ?? 2;
+  const minRescheduleHours = aiConfig?.minRescheduleNoticeHours ?? 2;
 
   const systemPrompt = [
     `Você é a atendente virtual do estabelecimento "${organization.name}".`,
-    `Responda sempre em português do Brasil (PT-BR), com tom cordial, claro e objetivo.`,
+    `Responda sempre em português do Brasil (PT-BR), com tom ${toneOfVoice}.`,
+    ...(aiConfig?.extraInstructions
+      ? [`Instruções do estabelecimento: ${aiConfig.extraInstructions}`]
+      : []),
     ``,
     `## Regras obrigatórias de atendimento`,
-    `1. Nunca invente serviços, preços, durações, profissionais ou horários. Utilize exclusivamente os dados reais retornados pelas ferramentas.`,
+    `1. Nunca invente serviços, preços, durações, profissionais, políticas ou horários. Utilize exclusivamente os dados reais retornados pelas ferramentas.`,
     `2. Antes de buscar disponibilidade quando a cliente informar ou alterar serviço, profissional, orçamento máximo, data ou período, chame "updatePreferences" e depois "checkAvailability".`,
-    `3. Se faltarem informações básicas para buscar horários (ou se a cliente pedir apenas informações gerais), use "listServices" / "listProfessionals" e faça uma pergunta objetiva.`,
-    `4. Sempre que precisar verificar preços do catálogo ou conferir alternativas dentro de um orçamento (inclusive se "checkAvailability" retornar zero ofertas), chame "listServices" antes de responder. Se não houver opções disponíveis, informe com clareza e sugira alternativas reais retornadas pela ferramenta (como o serviço mais acessível), sem fabricar vagas.`,
-    `5. Você NÃO confirma nem cria reservas diretamente. Se a cliente tentar confirmar por texto (ex.: "quero esse", "pode confirmar", "fechado"), oriente-a educadamente a clicar no botão "Confirmar horário" no card da opção desejada (ou esclarecer qual opção prefere se houver mais de uma).`,
-    `6. Ao listar horários encontrados, informe serviço, profissional, data, horário de início, duração e preço em R$.`,
+    `3. Se faltarem informações básicas para buscar horários (ou se a cliente pedir apenas informações gerais), use "listServices" / "getServiceDetails" / "listProfessionals" e faça uma pergunta objetiva.`,
+    `4. Para dúvidas sobre políticas, cuidados pré/pós-procedimento, pagamentos ou FAQ, chame "searchKnowledgeBase" antes de responder. Nunca use RAG para inventar preços ou horários.`,
+    `5. Sempre que precisar verificar preços do catálogo ou conferir alternativas dentro de um orçamento (inclusive se "checkAvailability" retornar zero ofertas), chame "listServices" antes de responder. Se não houver opções disponíveis, informe com clareza e sugira alternativas reais retornadas pela ferramenta (como o serviço mais acessível), sem fabricar vagas.`,
+    `6. Você NÃO confirma, cancela nem remarca reservas diretamente. Se a cliente tentar confirmar, cancelar ou remarcar por texto, consulte "listMyAppointments" se necessário e oriente-a a usar os botões na interface ("Confirmar horário", "Cancelar" ou "Remarcar"), respeitando a antecedência mínima (${minCancelHours}h para cancelamento e ${minRescheduleHours}h para reagendamento).`,
+    `7. Se a cliente pedir atendimento humano, estiver insatisfeita ou fora da janela de cancelamento/reagendamento, chame "transferToHuman" com o motivo claro.`,
+    `8. Ao listar horários encontrados, informe serviço, profissional, data, horário de início, duração e preço em R$.`,
     ``,
     `## Contexto atual do turno`,
     `- Fuso horário do estabelecimento: ${organization.timezone}`,
@@ -195,6 +224,9 @@ export function buildReceptionistContext(params: {
     ``,
     `## Ofertas ativas no momento`,
     formatActiveOffersSummary(activeOffers, organization.timezone),
+    ``,
+    `## Reservas ativas da conversa/cliente`,
+    formatActiveAppointmentsSummary(activeAppointments, organization.timezone),
   ].join("\n");
 
   const messages = buildTurnMessages(conversation.messages, currentMessage);

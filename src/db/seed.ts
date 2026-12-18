@@ -3,17 +3,27 @@ import { eq } from "drizzle-orm";
 import { hashPassword } from "better-auth/crypto";
 import {
   account,
+  clientes,
+  configuracoesIa,
   createPgClient,
   disponibilidadesProfissional,
+  documentosConhecimento,
   estabelecimentos,
+  member,
+  organization,
   profissionais,
   profissionaisServicos,
   servicos,
   user,
-  vinculosEstabelecimento,
 } from "./index";
 import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
+import {
+  chunkDocumentText,
+  computeDocumentTextHash,
+  generateMockEmbedding,
+} from "@/modules/knowledge/rules";
+import { chunksConhecimento } from "./schema";
 
 type SeedEstabelecimento = {
   id: string;
@@ -187,6 +197,21 @@ export async function runSeed() {
 
   try {
     for (const item of DEMO_DATA) {
+      const authOrgId = `org_${item.slug}`;
+      await db
+        .insert(organization)
+        .values({
+          id: authOrgId,
+          name: item.nome,
+          slug: item.slug,
+        })
+        .onConflictDoUpdate({
+          target: organization.slug,
+          set: {
+            name: item.nome,
+          },
+        });
+
       await db
         .insert(estabelecimentos)
         .values({
@@ -194,12 +219,14 @@ export async function runSeed() {
           slug: item.slug,
           nome: item.nome,
           fusoHorario: item.fusoHorario,
+          authOrganizationId: authOrgId,
         })
         .onConflictDoUpdate({
           target: estabelecimentos.slug,
           set: {
             nome: item.nome,
             fusoHorario: item.fusoHorario,
+            authOrganizationId: authOrgId,
           },
         });
 
@@ -247,11 +274,26 @@ export async function runSeed() {
       }
 
       await db
-        .insert(vinculosEstabelecimento)
+        .insert(member)
         .values({
+          id: `member_${item.slug}`,
+          organizationId: authOrgId,
           userId,
+          role: "owner",
+        })
+        .onConflictDoNothing();
+
+      await db
+        .insert(configuracoesIa)
+        .values({
           estabelecimentoId: estabelecimento.id,
-          papel: "responsavel",
+          tomVoz: "cordial, acolhedor e objetivo",
+          instrucoesExtras:
+            "Sempre confirme serviço e horário antes de concluir. Nunca invente preços fora do catálogo.",
+          antecedenciaMinimaCancelamentoHoras: 2,
+          antecedenciaMinimaReagendamentoHoras: 2,
+          pausaHumanaHoras: 12,
+          debounceIaSegundos: 4,
         })
         .onConflictDoNothing();
 
@@ -279,7 +321,13 @@ export async function runSeed() {
             nome: profissional.nome,
             ativa: true,
           })
-          .onConflictDoNothing();
+          .onConflictDoUpdate({
+            target: profissionais.id,
+            set: {
+              nome: profissional.nome,
+              ativa: true,
+            },
+          });
 
         for (const servicoId of profissional.servicosIds) {
           await db
@@ -304,6 +352,75 @@ export async function runSeed() {
               horaFim: disp.horaFim,
             })
             .onConflictDoNothing();
+        }
+      }
+
+      // Seed demo customer & knowledge documents
+      const demoCustomerId =
+        item.slug === "salao-ambar"
+          ? "55555555-5555-4555-8555-555555555501"
+          : "55555555-5555-4555-8555-555555555502";
+
+      await db
+        .insert(clientes)
+        .values({
+          id: demoCustomerId,
+          estabelecimentoId: estabelecimento.id,
+          nome: item.slug === "salao-ambar" ? "Marina Alves (Demo)" : "João Pedro (Demo)",
+          telefoneE164: item.slug === "salao-ambar" ? "+5511999991111" : "+5511988882222",
+          estagio: "em_atendimento",
+          origem: "manual",
+          tags: item.slug === "salao-ambar" ? ["vip", "gel"] : ["corte"],
+          notas: "Cadastro inicial de demonstração.",
+        })
+        .onConflictDoNothing();
+
+      const demoDocId =
+        item.slug === "salao-ambar"
+          ? "66666666-6666-4666-8666-666666666601"
+          : "66666666-6666-4666-8666-666666666602";
+
+      const demoTitle =
+        item.slug === "salao-ambar"
+          ? "Política de Cancelamento e Cuidados Pré-Atendimento"
+          : "Política de Cancelamento e Chegada";
+      const demoCategory = "politicas";
+      const demoContent =
+        item.slug === "salao-ambar"
+          ? "Cancelamentos e reagendamentos podem ser feitos com pelo menos 2 horas de antecedência sem custo. Para Manicure em Gel, recomendamos evitar hidratantes oleosos nas mãos antes da sessão para maior aderência. Aceitamos Pix, cartão de crédito e débito."
+          : "Cancelamentos devem ser solicitados com no mínimo 2 horas de antecedência. Recomendamos chegar 10 minutos antes do horário reservado. Estacionamento conveniado na rua lateral.";
+
+      const existingDoc = await db
+        .select({ id: documentosConhecimento.id })
+        .from(documentosConhecimento)
+        .where(eq(documentosConhecimento.id, demoDocId))
+        .limit(1);
+
+      if (existingDoc.length === 0) {
+        const textHash = computeDocumentTextHash(demoTitle, demoCategory, demoContent);
+        await db.insert(documentosConhecimento).values({
+          id: demoDocId,
+          estabelecimentoId: estabelecimento.id,
+          titulo: demoTitle,
+          categoria: demoCategory,
+          conteudoOriginal: demoContent,
+          textHash,
+          statusIndexacao: "indexado",
+          modeloEmbedding: "mock:sha256-ngram-768",
+          ativo: true,
+        });
+
+        const chunks = chunkDocumentText(`${demoTitle}\n\n${demoContent}`);
+        if (chunks.length > 0) {
+          await db.insert(chunksConhecimento).values(
+            chunks.map((chunk, idx) => ({
+              estabelecimentoId: estabelecimento.id,
+              documentoId: demoDocId,
+              ordem: idx,
+              conteudo: chunk,
+              embedding: generateMockEmbedding(chunk),
+            })),
+          );
         }
       }
     }

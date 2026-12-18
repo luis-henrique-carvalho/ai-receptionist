@@ -1,10 +1,18 @@
 import "server-only";
 
-import { findOrganizationById, findOrganizationBySlug } from "./repository";
+import {
+  findAIConfigurationByOrganizationId,
+  findOrganizationById,
+  findOrganizationBySlug,
+  upsertAIConfigurationRecord,
+} from "./repository";
 import {
   GetOrganizationByIdInputSchema,
   GetOrganizationBySlugInputSchema,
+  UpsertAIConfigurationInputSchema,
+  type AIConfigurationDTO,
   type OrganizationDTO,
+  type UpsertAIConfigurationInput,
 } from "./schemas";
 
 /**
@@ -45,4 +53,56 @@ export async function getOrganizationById(id: string): Promise<OrganizationDTO> 
   }
 
   return organization;
+}
+
+const DEFAULT_AI_CONFIGURATION = (organizationId: string): AIConfigurationDTO => ({
+  organizationId,
+  toneOfVoice: "cordial e objetivo",
+  extraInstructions: "",
+  minCancelNoticeHours: 2,
+  minRescheduleNoticeHours: 2,
+  humanPauseHours: 12,
+  debounceSeconds: 4,
+  allowAiCancellation: true,
+  allowAiReschedule: true,
+  preferredModel: null,
+  updatedAt: new Date(0).toISOString(),
+});
+
+/**
+ * Returns the structured AI configuration and policy parameters for an organization,
+ * falling back to safe defaults when no custom row exists yet.
+ */
+export async function getAIConfiguration(organizationId: string): Promise<AIConfigurationDTO> {
+  const existing = await findAIConfigurationByOrganizationId(organizationId);
+  return existing ?? DEFAULT_AI_CONFIGURATION(organizationId);
+}
+
+/**
+ * Updates or inserts structured AI configuration and booking policies for an organization.
+ */
+export async function upsertAIConfiguration(
+  rawInput: UpsertAIConfigurationInput,
+): Promise<AIConfigurationDTO> {
+  const input = UpsertAIConfigurationInputSchema.parse(rawInput);
+
+  return upsertAIConfigurationRecord(input.organizationId, {
+    ...(input.toneOfVoice !== undefined ? { tomVoz: input.toneOfVoice } : {}),
+    ...(input.extraInstructions !== undefined ? { instrucoesExtras: input.extraInstructions } : {}),
+    ...(input.minCancelNoticeHours !== undefined
+      ? { antecedenciaMinimaCancelamentoHoras: input.minCancelNoticeHours }
+      : {}),
+    ...(input.minRescheduleNoticeHours !== undefined
+      ? { antecedenciaMinimaReagendamentoHoras: input.minRescheduleNoticeHours }
+      : {}),
+    ...(input.humanPauseHours !== undefined ? { pausaHumanaHoras: input.humanPauseHours } : {}),
+    ...(input.debounceSeconds !== undefined ? { debounceIaSegundos: input.debounceSeconds } : {}),
+    ...(input.allowAiCancellation !== undefined
+      ? { permitirCancelamentoIa: input.allowAiCancellation }
+      : {}),
+    ...(input.allowAiReschedule !== undefined
+      ? { permitirReagendamentoIa: input.allowAiReschedule }
+      : {}),
+    ...(input.preferredModel !== undefined ? { modeloPreferido: input.preferredModel } : {}),
+  });
 }

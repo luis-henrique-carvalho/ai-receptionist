@@ -40,6 +40,12 @@ export type ConversationPreferencesPatch = z.infer<typeof ConversationPreference
 export const ConversationDTOSchema = z.object({
   id: z.string().uuid(),
   organizationId: z.string().uuid(),
+  customerId: z.string().uuid().nullable().optional(),
+  channel: z.enum(["web", "whatsapp"]).optional(),
+  attendanceStatus: z
+    .enum(["ia_ativa", "aguardando_humano", "humano_ativo", "encerrada"])
+    .optional(),
+  handoffReason: z.string().nullable().optional(),
   preferences: ConversationPreferencesSchema,
   version: z.number().int().positive(),
   createdAt: z.date(),
@@ -111,6 +117,10 @@ export type UpdateConversationPreferencesResult = {
 export type SerializedConversationDTO = {
   id: string;
   organizationId: string;
+  customerId?: string | null;
+  channel?: "web" | "whatsapp";
+  attendanceStatus?: "ia_ativa" | "aguardando_humano" | "humano_ativo" | "encerrada";
+  handoffReason?: string | null;
   preferences: ConversationPreferences;
   version: number;
   createdAt: string;

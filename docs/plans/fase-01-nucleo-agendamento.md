@@ -8,7 +8,8 @@
 ## 1. Objetivo e Contexto
 
 O repositório já possui a fundação de infraestrutura configurada:
-- Schema completo no Drizzle e migrations SQL em [schema.ts](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/db/schema.ts) e [0000_init.sql](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/db/migrations/0000_init.sql), incluindo chaves estrangeiras compostas por `estabelecimento_id`, unicidade `reservas_oferta_unique` e a *Exclusion Constraint* `reservas_sem_sobreposicao` (`EXCLUDE USING gist`).
+
+- Schema completo no Drizzle e migrations SQL em [schema.ts](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/db/schema.ts) e [0000_init.sql](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/db/migrations/0000_init.sql), incluindo chaves estrangeiras compostas por `estabelecimento_id`, unicidade `reservas_oferta_unique` e a _Exclusion Constraint_ `reservas_sem_sobreposicao` (`EXCLUDE USING gist`).
 - Seed reproduzível em [seed.ts](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/db/seed.ts) com dois tenants fictícios (`salao-ambar` e `barbearia-norte`) para validar isolamento multitenant.
 - Esqueleto dos módulos em `src/modules/` ainda vazio (apenas `.gitkeep`).
 
@@ -139,28 +140,33 @@ sequenceDiagram
 ## 4. Mudanças Propostas (Arquivo por Arquivo)
 
 ### 4.1 Módulo `organizations` (`src/modules/organizations/`)
+
 - **[NEW] `src/modules/organizations/schemas.ts`**: Contratos Zod para `EstabelecimentoDTO` (`id`, `slug`, `nome`, `fusoHorario`).
 - **[NEW] `src/modules/organizations/repository.ts`**: `import "server-only"`; queries Drizzle para buscar estabelecimento por `id` ou `slug`.
 - **[NEW] `src/modules/organizations/service.ts`**: `import "server-only"`; `obterEstabelecimentoPorSlug`, `obterEstabelecimentoPorId` com erro tipado `EstabelecimentoNaoEncontradoError`.
 
 ### 4.2 Módulo `services` (`src/modules/services/`)
+
 - **[NEW] `src/modules/services/schemas.ts`**: Schemas Zod para `ListarServicosInput` (`estabelecimentoId`, `orcamentoMaxCentavos?`, `termoBusca?`, `apenasAtivos?`) e `ServicoDTO` (`id`, `estabelecimentoId`, `nome`, `descricao`, `precoCentavos`, `duracaoMinutos`, `ativo`).
 - **[NEW] `src/modules/services/rules.ts`**: Funções puras para normalização de busca textual (sem acentos/case-insensitive), filtragem por orçamento máximo em centavos e formatação de preço/duração para apresentação.
 - **[NEW] `src/modules/services/repository.ts`**: `import "server-only"`; consultas em `servicos` sempre filtradas por `estabelecimentoId`.
 - **[NEW] `src/modules/services/service.ts`**: `import "server-only"`; `listarServicos(input)` e `obterServicoPorId(estabelecimentoId, servicoId)`.
 
 ### 4.3 Módulo `professionals` (`src/modules/professionals/`)
+
 - **[NEW] `src/modules/professionals/schemas.ts`**: Schemas Zod para `ProfissionalDTO`, `DisponibilidadeSemanalDTO` (`diaSemana`, `horaInicio`, `horaFim`) e `ListarProfissionaisInput` (`estabelecimentoId`, `servicoId?`, `apenasAtivas?`).
 - **[NEW] `src/modules/professionals/repository.ts`**: `import "server-only"`; consultas em `profissionais`, `profissionais_servicos` e `disponibilidades_profissional` escopadas ao `estabelecimentoId`.
 - **[NEW] `src/modules/professionals/service.ts`**: `import "server-only"`; `listarProfissionais(input)` e `listarDisponibilidadesPorProfissionais(estabelecimentoId, profissionaisIds)`.
 
 ### 4.4 Módulo `conversations` (`src/modules/conversations/`)
+
 - **[NEW] `src/modules/conversations/schemas.ts`**: Schemas Zod para `PreferenciasConversaSchema`, `MensagemDTO`, `AtualizarPreferenciasInput` e `CriarConversaInput`.
 - **[NEW] `src/modules/conversations/rules.ts`**: Função pura `detectarMudancaPreferencias(atual, proxima)` e `ofertaCompativelComPreferencias(oferta, novasPreferencias, fusoHorario)` para determinar o motivo de invalidação e se `versao` deve avançar.
 - **[NEW] `src/modules/conversations/repository.ts`**: `import "server-only"`; criação/leitura de `conversas` e `mensagens` (com escopo `estabelecimentoId` + `conversaId`), além de update transacional com `FOR UPDATE`.
 - **[NEW] `src/modules/conversations/service.ts`**: `import "server-only"`; `criarConversa`, `obterConversa`, `registrarMensagem`, `atualizarPreferenciasConversa` (incrementa `versao` e invalida ofertas incompatíveis na mesma transação).
 
 ### 4.5 Módulo `scheduling` (`src/modules/scheduling/`)
+
 - **[NEW] `src/modules/scheduling/schemas.ts`**:
   - `BuscarOfertasInputSchema` (`estabelecimentoId`, `conversaId`, `servicoId?`, `profissionalId?`, `orcamentoMaxCentavos?`, `data?`, `periodo?`, `limiteOfertas?`)
   - `OfertaHorarioDTO`
@@ -180,6 +186,7 @@ sequenceDiagram
   - `obterOfertasDaConversa(estabelecimentoId, conversaId)`
 
 ### 4.6 Configuração de Testes e Suites (`vitest.config.ts`, `tests/`)
+
 - **[MODIFY] `vitest.config.ts`**: Adicionar alias de teste para `server-only` (apontando para `tests/helpers/server-only-mock.ts`) para permitir testes de integração importando `service.ts` e `repository.ts`.
 - **[NEW] `tests/helpers/server-only-mock.ts`**: Módulo vazio para o ambiente Vitest.
 - **[NEW] `tests/helpers/db-test-utils.ts`**: Utilitários para garantir seed base carregado, criar conversas/ofertas isoladas por teste e limpar dados criados em `afterEach`/`afterAll` sem corromper o seed de demonstração.
@@ -198,7 +205,9 @@ sequenceDiagram
 ## 5. Plano de Verificação
 
 ### 5.1 Verificações Automatizadas
+
 Após a implementação dos módulos e testes:
+
 1. Garantir banco PostgreSQL ativo via `docker compose up -d` e migrations/seed aplicados (`pnpm db:migrate && pnpm db:seed`).
 2. `pnpm typecheck` (`tsc --noEmit`) — zero erros em modo estrito.
 3. `pnpm lint` (`eslint .`) — sem erros de lint ou violação de fronteira client/server.
@@ -206,6 +215,7 @@ Após a implementação dos módulos e testes:
 5. `pnpm test` (`vitest run`) — execução completa de `tests/base-setup.test.ts`, `tests/unit/*.test.ts` e `tests/integration/*.test.ts` contra o PostgreSQL real.
 
 ### 5.2 Critérios de Aceite da Fatia 1
+
 - Todos os testes unitários e de integração no PostgreSQL passam sem mocks do banco na camada de persistência.
 - Concorrência real no PostgreSQL (`Promise.all`) garante exatamente 1 reserva gravada em intervalos parcialmente sobrepostos e 2 reservas em horários adjacentes.
 - Nenhuma dependência de UI, LLM ou Next.js Route Handler vazada para `src/modules/`.

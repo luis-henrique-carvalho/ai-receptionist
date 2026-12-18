@@ -1,17 +1,25 @@
 import "server-only";
 
 import { tool } from "ai";
-import { updateConversationPreferences } from "@/modules/conversations/service";
+import {
+  requestHumanHandoff,
+  updateConversationPreferences,
+} from "@/modules/conversations/service";
+import { searchKnowledgeBase as queryKnowledgeBase } from "@/modules/knowledge/service";
 import { listProfessionals } from "@/modules/professionals/service";
 import { SchedulingDomainError } from "@/modules/scheduling/errors";
 import { getLocalPartsInTimezone } from "@/modules/scheduling/rules";
-import { findAndCreateOffers } from "@/modules/scheduling/service";
+import { findAndCreateOffers, listCustomerAppointments } from "@/modules/scheduling/service";
 import { formatDurationMinutes, formatPriceCents } from "@/modules/services/rules";
-import { listServices } from "@/modules/services/service";
+import { getServiceById, listServices } from "@/modules/services/service";
 import {
   CheckAvailabilityToolSchema,
+  GetServiceDetailsToolSchema,
+  ListMyAppointmentsToolSchema,
   ListProfessionalsToolSchema,
   ListServicesToolSchema,
+  SearchKnowledgeBaseToolSchema,
+  TransferToHumanToolSchema,
   UpdatePreferencesToolSchema,
   type ToolCallTrace,
 } from "./schemas";
@@ -19,8 +27,10 @@ import {
 export type ScopedToolRuntimeContext = {
   organizationId: string;
   conversationId: string;
+  customerId?: string | null;
   timezone: string;
   referenceNow: Date;
+  humanPauseHours?: number;
 };
 
 /**
@@ -28,9 +38,11 @@ export type ScopedToolRuntimeContext = {
  * closing over organizationId and conversationId on the server.
  */
 export function createReceptionistTools(context: ScopedToolRuntimeContext) {
-  const { organizationId, conversationId, timezone, referenceNow } = context;
+  const { organizationId, conversationId, customerId, timezone, referenceNow, humanPauseHours } =
+    context;
   const toolTraces: ToolCallTrace[] = [];
   let createdOfferIds: string[] = [];
+  let handoffTriggered = false;
 
   const tools = {
     listServices: tool({
@@ -234,12 +246,153 @@ export function createReceptionistTools(context: ScopedToolRuntimeContext) {
         }
       },
     }),
+
+    getServiceDetails: tool({
+      description:
+        "Fetches full details (price, duration, description, eligible professionals) for a specific service ID.",
+      inputSchema: GetServiceDetailsToolSchema,
+      execute: async (rawArgs) => {
+        const args = GetServiceDetailsToolSchema.parse(rawArgs);
+        const [service, professionals] = await Promise.all([
+          getServiceById(organizationId, args.serviceId),
+          listProfessionals({
+            organizationId,
+            serviceId: args.serviceId,
+            activeOnly: true,
+          }),
+        ]);
+
+        if (!service || !service.active) {
+          toolTraces.push({
+            nome: "getServiceDetails",
+            argumentos: args,
+            resumoRetorno: { found: false },
+          });
+          return { found: false, service: null, professionals: [] };
+        }
+
+        const result = {
+          found: true,
+          service: {
+            id: service.id,
+            name: service.name,
+            description: service.description,
+            priceCents: service.priceCents,
+            priceFormatted: formatPriceCents(service.priceCents),
+            durationMinutes: service.durationMinutes,
+            durationFormatted: formatDurationMinutes(service.durationMinutes),
+          },
+          professionals: professionals.map((p) => ({ id: p.id, name: p.name })),
+        };
+
+        toolTraces.push({
+          nome: "getServiceDetails",
+          argumentos: args,
+          resumoRetorno: { found: true, serviceName: service.name },
+        });
+        return result;
+      },
+    }),
+
+    searchKnowledgeBase: tool({
+      description:
+        "Searches the establishment knowledge base (policies, pre/post-care instructions, payment/location FAQs) using semantic vector search.",
+      inputSchema: SearchKnowledgeBaseToolSchema,
+      execute: async (rawArgs) => {
+        const args = SearchKnowledgeBaseToolSchema.parse(rawArgs);
+        const hits = await queryKnowledgeBase({
+          organizationId,
+          query: args.query,
+          limit: args.limit,
+        });
+
+        toolTraces.push({
+          nome: "searchKnowledgeBase",
+          argumentos: args,
+          resumoRetorno: {
+            hitsCount: hits.length,
+            titles: hits.map((h) => h.title),
+          },
+        });
+
+        return { hits };
+      },
+    }),
+
+    listMyAppointments: tool({
+      description:
+        "Lists confirmed or cancelled appointments associated with the current conversation or customer.",
+      inputSchema: ListMyAppointmentsToolSchema,
+      execute: async (rawArgs) => {
+        const args = ListMyAppointmentsToolSchema.parse(rawArgs);
+        const appointments = await listCustomerAppointments({
+          organizationId,
+          conversationId,
+          customerId: customerId ?? undefined,
+          status: args.status === "all" ? undefined : args.status,
+        });
+
+        const mapped = appointments.map((appt) => {
+          const local = getLocalPartsInTimezone(appt.startsAt, timezone);
+          return {
+            id: appt.id,
+            serviceId: appt.serviceId,
+            serviceName: appt.serviceName,
+            professionalId: appt.professionalId,
+            professionalName: appt.professionalName,
+            localDate: local.localDate,
+            localTime: local.localTime,
+            status: appt.status,
+            priceFormatted: formatPriceCents(appt.confirmedPriceCents),
+          };
+        });
+
+        toolTraces.push({
+          nome: "listMyAppointments",
+          argumentos: args,
+          resumoRetorno: { count: mapped.length },
+        });
+
+        return { appointments: mapped };
+      },
+    }),
+
+    transferToHuman: tool({
+      description: "Transfers the conversation to human staff and pauses automated AI replies.",
+      inputSchema: TransferToHumanToolSchema,
+      execute: async (rawArgs) => {
+        const args = TransferToHumanToolSchema.parse(rawArgs);
+        const updated = await requestHumanHandoff(
+          organizationId,
+          conversationId,
+          args.reason,
+          humanPauseHours ?? 12,
+        );
+        handoffTriggered = true;
+
+        toolTraces.push({
+          nome: "transferToHuman",
+          argumentos: args,
+          resumoRetorno: {
+            statusAtendimento: updated.attendanceStatus,
+            reason: args.reason,
+          },
+        });
+
+        return {
+          transferred: true,
+          attendanceStatus: updated.attendanceStatus,
+          reason: args.reason,
+        };
+      },
+    }),
   };
 
   return {
     tools,
     getToolTraces: () => [...toolTraces],
     getCreatedOfferIds: () => [...createdOfferIds],
+    wasHandoffTriggered: () => handoffTriggered,
   };
 }
 

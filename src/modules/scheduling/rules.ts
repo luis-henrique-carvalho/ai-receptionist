@@ -1,5 +1,91 @@
 import type { SchedulingErrorCode } from "./errors";
 
+export type LifecyclePolicyValidationResult =
+  { valid: true } | { valid: false; code: SchedulingErrorCode; message: string };
+
+/**
+ * Validates whether a confirmed appointment can be cancelled given its status,
+ * start time, actor ("cliente" | "equipe" | "sistema"), and minimum notice hours.
+ * Staff ("equipe") and system ("sistema") can override the minimum notice window.
+ */
+export function validateCancellationPolicy(params: {
+  status: "confirmed" | "cancelled";
+  startsAt: Date;
+  now: Date;
+  actor: "cliente" | "equipe" | "sistema";
+  minCancelNoticeHours: number;
+}): LifecyclePolicyValidationResult {
+  if (params.status === "cancelled") {
+    return {
+      valid: false,
+      code: "APPOINTMENT_ALREADY_CANCELLED",
+      message: "Esta reserva já foi cancelada.",
+    };
+  }
+
+  if (params.startsAt.getTime() <= params.now.getTime()) {
+    return {
+      valid: false,
+      code: "APPOINTMENT_ALREADY_PASSED",
+      message: "Não é possível cancelar uma reserva que já iniciou ou passou.",
+    };
+  }
+
+  if (params.actor === "cliente" && params.minCancelNoticeHours > 0) {
+    const minNoticeMs = params.minCancelNoticeHours * 3600_000;
+    if (params.startsAt.getTime() - params.now.getTime() < minNoticeMs) {
+      return {
+        valid: false,
+        code: "CANCELLATION_WINDOW_CLOSED",
+        message: `Cancelamentos pelo cliente exigem antecedência mínima de ${params.minCancelNoticeHours}h.`,
+      };
+    }
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Validates whether a confirmed appointment can be rescheduled given its status,
+ * start time, actor, and minimum reschedule notice hours.
+ */
+export function validateReschedulePolicy(params: {
+  status: "confirmed" | "cancelled";
+  startsAt: Date;
+  now: Date;
+  actor: "cliente" | "equipe" | "sistema";
+  minRescheduleNoticeHours: number;
+}): LifecyclePolicyValidationResult {
+  if (params.status === "cancelled") {
+    return {
+      valid: false,
+      code: "APPOINTMENT_ALREADY_CANCELLED",
+      message: "Não é possível remarcar uma reserva cancelada.",
+    };
+  }
+
+  if (params.startsAt.getTime() <= params.now.getTime()) {
+    return {
+      valid: false,
+      code: "APPOINTMENT_ALREADY_PASSED",
+      message: "Não é possível remarcar uma reserva que já iniciou ou passou.",
+    };
+  }
+
+  if (params.actor === "cliente" && params.minRescheduleNoticeHours > 0) {
+    const minNoticeMs = params.minRescheduleNoticeHours * 3600_000;
+    if (params.startsAt.getTime() - params.now.getTime() < minNoticeMs) {
+      return {
+        valid: false,
+        code: "RESCHEDULE_WINDOW_CLOSED",
+        message: `Reagendamentos pelo cliente exigem antecedência mínima de ${params.minRescheduleNoticeHours}h.`,
+      };
+    }
+  }
+
+  return { valid: true };
+}
+
 export type TimePeriod = "morning" | "afternoon" | "evening";
 export type TimePeriodFilter = TimePeriod | "any";
 

@@ -9,11 +9,13 @@
 ## 1. Objetivo e Contexto
 
 Com a Fatia 1 concluída e aprovada, o núcleo determinístico em `src/modules/{organizations,services,professionals,conversations,scheduling}/` já expõe serviços `server-only` e contratos Zod para:
+
 - Consultar catálogo e profissionais (`listServices`, `listProfessionals`, `listWeeklyAvailability`);
 - Gerenciar conversas com versionamento e invalidação transacional (`createConversation`, `getConversation`, `recordMessage`, `updateConversationPreferences`);
 - Gerar ofertas vinculadas à `conversationVersion` (`findAndCreateOffers`) e confirmar reservas com proteção atômica no PostgreSQL (`confirmOffer`).
 
 A Fatia 2 conecta esse núcleo a um fluxo conversacional ponta a ponta para o visitante:
+
 1. O visitante conversa em linguagem natural (PT-BR) no chat local.
 2. O módulo `src/modules/ai/` interpreta o pedido, atualiza preferências quando necessário, consulta catálogo/disponibilidade via ferramentas limitadas (com `organizationId` e `conversationId` fechados no servidor) e apresenta ofertas reais.
 3. A confirmação nunca acontece por alucinação ou escrita direta do modelo: cada oferta apresentada possui um botão explícito **"Confirmar horário"** acionando `POST /api/chat/confirm`, que valida a sessão assinada do visitante e executa `confirmOffer`.
@@ -92,9 +94,9 @@ sequenceDiagram
 2. **Separação estrita entre ferramentas de consulta/estado e confirmação de reserva:**
    - O loop de IA expõe apenas 4 ferramentas (`listServices`, `listProfessionals`, `updatePreferences`, `checkAvailability`). Nenhuma ferramenta cria reservas diretamente.
    - `organizationId` e `conversationId` são injetados por closure no servidor ao instanciar as tools; o schema Zod exposto à LLM não aceita `organizationId` nem `conversationId`.
-   - Se a cliente responder apenas com texto ambíguo (ex.: *"quero esse"*), o atendente orienta a clicar no botão **"Confirmar horário"** da opção desejada (alinhado à decisão A2 já aprovada).
+   - Se a cliente responder apenas com texto ambíguo (ex.: _"quero esse"_), o atendente orienta a clicar no botão **"Confirmar horário"** da opção desejada (alinhado à decisão A2 já aprovada).
 3. **Adaptador de provedor (`mock | openai | google`) e `DEMO_REFERENCE_NOW`:**
-   - Quando `AI_PROVIDER=mock`, um motor determinístico em `src/modules/ai/mock-provider.ts` interpreta intenções em PT-BR (serviço, orçamento máximo, profissional, data relativa como *"sexta"*, período *"tarde/manhã/noite"*, mudança de pedido e tentativa de confirmação textual), invocando **as mesmas ferramentas reais** (`listServices`, `updateConversationPreferences`, `findAndCreateOffers`) contra o PostgreSQL! Assim, o fluxo de banco, versionamento e invalidação de ofertas é exercitado integralmente mesmo offline.
+   - Quando `AI_PROVIDER=mock`, um motor determinístico em `src/modules/ai/mock-provider.ts` interpreta intenções em PT-BR (serviço, orçamento máximo, profissional, data relativa como _"sexta"_, período _"tarde/manhã/noite"_, mudança de pedido e tentativa de confirmação textual), invocando **as mesmas ferramentas reais** (`listServices`, `updateConversationPreferences`, `findAndCreateOffers`) contra o PostgreSQL! Assim, o fluxo de banco, versionamento e invalidação de ofertas é exercitado integralmente mesmo offline.
    - Quando `AI_PROVIDER=openai` ou `google`, usa `generateText` do `ai` (Vercel AI SDK) com `maxSteps: 5`, `experimental_telemetry: { isEnabled: isLangfuseEnabled() }` e mapeamento de uso/custo estimado para `RastroTurno`.
    - A data/hora de referência usa `DEMO_REFERENCE_NOW` (se configurada em env) ou `new Date()`, permitindo demonstrações e testes reproduzíveis (ex.: `2026-12-18T10:00:00-03:00`).
 4. **Rastro operacional persistido por turno (`RastroTurno`):**
@@ -105,9 +107,11 @@ sequenceDiagram
 ## 4. Mudanças Propostas (Arquivo por Arquivo)
 
 ### 4.1 Sessão de visitante (`src/modules/conversations/`)
+
 - **[NEW] `src/modules/conversations/visitor-session.ts`**: `import "server-only"`; assinatura e verificação HMAC-SHA256 (`createVisitorSessionToken`, `verifyVisitorSessionToken`) com comparação em tempo constante (`timingSafeEqual`), além de helpers para leitura/gravação de cookie no Next.js.
 
 ### 4.2 Módulo de IA (`src/modules/ai/`)
+
 - **[NEW] `src/modules/ai/schemas.ts`**: Schemas Zod das entradas/saídas das ferramentas (`ListServicesToolSchema`, `ListProfessionalsToolSchema`, `UpdatePreferencesToolSchema`, `CheckAvailabilityToolSchema`), `RunTurnInputSchema` e `ReceptionistTurnResult`.
 - **[NEW] `src/modules/ai/provider.ts`**: `import "server-only"`; resolução do modelo (`openai` / `google` / `mock`) a partir de `getServerEnv()` e estimativa simples de custo por modelo/tokens.
 - **[NEW] `src/modules/ai/context-builder.ts`**: `import "server-only"`; montagem do system prompt em PT-BR e contexto estruturado do turno (data/hora de referência no fuso do estabelecimento, catálogo resumo, preferências atuais, ofertas ativas e histórico recente).
@@ -116,6 +120,7 @@ sequenceDiagram
 - **[NEW] `src/modules/ai/service.ts`**: `import "server-only"`; `runReceptionistTurn(input)` orquestrando histórico, chamada ao provedor (`mock` ou AI SDK `generateText` com `maxSteps: 5`), fallback seguro para falhas de LLM, cálculo de latência e retorno de `{ reply, offerIds, trace }`.
 
 ### 4.3 API Routes do Chat Local (`src/app/api/chat/`)
+
 - **[NEW] `src/app/api/chat/route.ts`**:
   - `GET`: resolve sessão de visitante (ou retorna estado vazio para o estabelecimento demo `salao-ambar`), retorna conversa, mensagens, ofertas (com status atual) e reservas confirmadas da conversa.
   - `POST`: valida `{ message, organizationSlug? }`, cria/valida sessão assinada, grava mensagem do cliente, executa `runReceptionistTurn`, grava mensagem do atendente com `offerIds` e `trace`, e devolve JSON atualizado + cookie HTTP-only.
@@ -125,6 +130,7 @@ sequenceDiagram
   - `POST`: limpa o cookie de visitante (ou cria nova conversa) para reiniciar a demonstração local.
 
 ### 4.4 Interface Web do Chat Local (`src/app/` + `src/modules/ai/components/` ou `src/modules/conversations/components/`)
+
 - **[NEW] `src/modules/conversations/components/chat-workbench.tsx`**: Client Component (`"use client"`) composto com `Card`, `Button`, `Input`, `Badge`, `Alert`, `Separator`:
   - Histórico de mensagens com formatação clara e estado de carregamento acessível (`aria-busy`, labels vinculadas);
   - Cards de `TimeSlotOfferDTO` exibidos junto aos turnos do atendente com serviço, profissional, data/hora local, duração, preço formatado (`R$`), badge de status e botão explícito **"Confirmar horário"** (desabilitado se invalidada/expirada/confirmada);
@@ -133,6 +139,7 @@ sequenceDiagram
 - **[MODIFY] `src/app/page.tsx`**: Substituir a página placeholder atual pela entrada direta do chat de atendimento do estabelecimento de demonstração (`Salão Âmbar (Demo)`) carregando estado inicial no Server Component (ou linkando claramente para o fluxo principal), mantendo a estética limpa com tokens semânticos do Tailwind/shadcn.
 
 ### 4.5 Testes da Fatia 2 (`tests/`)
+
 - **[NEW] `tests/unit/visitor-session.test.ts`**: Testes de assinatura HMAC, expiração/tampering de token e rejeição de assinatura adulterada.
 - **[NEW] `tests/unit/ai-context-and-tools.test.ts`**: Testes do `context-builder`, normalização de intenções do `mock-provider` e garantia de que as tools ignoram qualquer tentativa de sobrescrever tenant/conversa.
 - **[NEW] `tests/integration/chat-flow.test.ts`**: Testes contra o PostgreSQL real exercitando `runReceptionistTurn` (`AI_PROVIDER=mock`) + `confirmOffer`:

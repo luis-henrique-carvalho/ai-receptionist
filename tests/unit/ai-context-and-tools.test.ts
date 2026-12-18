@@ -160,8 +160,12 @@ describe("ai/context-builder, tools & mock-provider", () => {
 
     expect(Object.keys(toolKit.tools).sort()).toEqual([
       "checkAvailability",
+      "getServiceDetails",
+      "listMyAppointments",
       "listProfessionals",
       "listServices",
+      "searchKnowledgeBase",
+      "transferToHuman",
       "updatePreferences",
     ]);
 

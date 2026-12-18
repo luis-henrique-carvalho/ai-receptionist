@@ -9,7 +9,10 @@ import type { ServiceDTO } from "@/modules/services/schemas";
 import { getServiceById, listServices } from "@/modules/services/service";
 import { SchedulingDomainError } from "./errors";
 import {
+  executeTransactionalCancellation,
   executeTransactionalOfferConfirmation,
+  executeTransactionalReschedule,
+  findAppointmentsByCustomerOrConversation,
   findAppointmentsByOrganization,
   findConfirmedAppointmentsInRange,
   findOffersByConversation,
@@ -24,17 +27,24 @@ import {
 } from "./rules";
 import {
   AgendaQuerySchema,
+  CancelAppointmentInputSchema,
   ConfirmOfferInputSchema,
   FindOffersInputSchema,
   GetConversationOffersInputSchema,
   ListAppointmentsInputSchema,
+  ListCustomerAppointmentsInputSchema,
+  RescheduleAppointmentInputSchema,
   type AgendaResponseDTO,
   type AppointmentDTO,
   type AppointmentStatus,
+  type CancelAppointmentInput,
   type ConfirmOfferInput,
   type ConfirmOfferResult,
   type FindOffersInput,
   type ListAppointmentsInput,
+  type ListCustomerAppointmentsInput,
+  type RescheduleAppointmentInput,
+  type RescheduleAppointmentResult,
   type TimeSlotOfferDTO,
 } from "./schemas";
 
@@ -347,4 +357,63 @@ export async function getOrganizationAgenda(params: {
       createdAt: appointment.createdAt.toISOString(),
     })),
   };
+}
+
+/**
+ * Cancels an existing appointment after validating ownership and notice policy.
+ */
+export async function cancelAppointment(
+  input: CancelAppointmentInput,
+  options?: { now?: Date },
+): Promise<AppointmentDTO> {
+  const parsed = CancelAppointmentInputSchema.parse(input);
+  const now = options?.now ?? new Date();
+
+  return executeTransactionalCancellation({
+    organizationId: parsed.organizationId,
+    appointmentId: parsed.appointmentId,
+    actor: parsed.actor,
+    reason: parsed.reason,
+    conversationId: parsed.conversationId,
+    now,
+  });
+}
+
+/**
+ * Atomically reschedules an appointment to a new valid time slot offer.
+ */
+export async function rescheduleAppointment(
+  input: RescheduleAppointmentInput,
+  options?: { now?: Date },
+): Promise<RescheduleAppointmentResult> {
+  const parsed = RescheduleAppointmentInputSchema.parse(input);
+  const now = options?.now ?? new Date();
+
+  return executeTransactionalReschedule({
+    organizationId: parsed.organizationId,
+    appointmentId: parsed.appointmentId,
+    targetOfferId: parsed.targetOfferId,
+    actor: parsed.actor,
+    conversationId: parsed.conversationId,
+    now,
+  });
+}
+
+/**
+ * Lists appointments belonging to a conversation or customer within an organization.
+ */
+export async function listCustomerAppointments(
+  input: ListCustomerAppointmentsInput,
+): Promise<AppointmentDTO[]> {
+  const parsed = ListCustomerAppointmentsInputSchema.parse(input);
+  if (!parsed.conversationId && !parsed.customerId) {
+    return [];
+  }
+
+  return findAppointmentsByCustomerOrConversation({
+    organizationId: parsed.organizationId,
+    conversationId: parsed.conversationId,
+    customerId: parsed.customerId,
+    status: parsed.status,
+  });
 }

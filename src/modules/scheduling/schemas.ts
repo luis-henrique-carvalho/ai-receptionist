@@ -51,6 +51,9 @@ export type ConfirmOfferInput = z.input<typeof ConfirmOfferInputSchema>;
 export const AppointmentStatusSchema = z.enum(["confirmed", "cancelled"]);
 export type AppointmentStatus = z.infer<typeof AppointmentStatusSchema>;
 
+export const AppointmentActorSchema = z.enum(["cliente", "equipe", "sistema"]);
+export type AppointmentActor = z.infer<typeof AppointmentActorSchema>;
+
 export const AppointmentDTOSchema = z.object({
   id: z.string().uuid(),
   organizationId: z.string().uuid(),
@@ -60,16 +63,52 @@ export const AppointmentDTOSchema = z.object({
   serviceName: z.string().min(1),
   professionalId: z.string().uuid(),
   professionalName: z.string().min(1),
+  customerId: z.string().uuid().nullable().optional(),
   customerName: z.string().min(1),
   startsAt: z.date(),
   endsAt: z.date(),
   confirmedPriceCents: z.number().int().nonnegative(),
   confirmedDurationMinutes: z.number().int().positive(),
   status: AppointmentStatusSchema,
+  cancelledAt: z.date().nullable().optional(),
+  cancelledBy: AppointmentActorSchema.nullable().optional(),
+  cancellationReason: z.string().nullable().optional(),
+  rescheduledFromId: z.string().uuid().nullable().optional(),
   createdAt: z.date(),
 });
 
 export type AppointmentDTO = z.infer<typeof AppointmentDTOSchema>;
+
+export const CancelAppointmentInputSchema = z.object({
+  organizationId: z.string().uuid(),
+  appointmentId: z.string().uuid(),
+  actor: AppointmentActorSchema.default("cliente"),
+  reason: z.string().trim().max(500).optional(),
+  conversationId: z.string().uuid().optional(),
+});
+export type CancelAppointmentInput = z.input<typeof CancelAppointmentInputSchema>;
+
+export const RescheduleAppointmentInputSchema = z.object({
+  organizationId: z.string().uuid(),
+  appointmentId: z.string().uuid(),
+  targetOfferId: z.string().uuid(),
+  actor: AppointmentActorSchema.default("cliente"),
+  conversationId: z.string().uuid().optional(),
+});
+export type RescheduleAppointmentInput = z.input<typeof RescheduleAppointmentInputSchema>;
+
+export type RescheduleAppointmentResult = {
+  previousAppointment: AppointmentDTO;
+  newAppointment: AppointmentDTO;
+};
+
+export const ListCustomerAppointmentsInputSchema = z.object({
+  organizationId: z.string().uuid(),
+  conversationId: z.string().uuid().optional(),
+  customerId: z.string().uuid().optional(),
+  status: AppointmentStatusSchema.optional(),
+});
+export type ListCustomerAppointmentsInput = z.input<typeof ListCustomerAppointmentsInputSchema>;
 
 export type ConfirmOfferResult = {
   outcome: "created" | "reused";

@@ -1,6 +1,7 @@
 # Plano — Fase 2: Ciclo Completo de Atendimento, CRM 360°, RAG, Inngest e Canal WhatsApp
 
 > **Escopo:** Evolução completa do **AI Receptionist** após a Fase 1 (MVP), estruturada em **3 fatias verticais entregáveis de ponta a ponta**, incorporando padrões de CRM 360°, normalização telefônica brasileira, burst aggregation, system-guard pré-LLM, pausa automática no transbordo e blindagem de webhook WhatsApp inspirados nos projetos `zapflow` e `pega-oferta`:
+>
 > - **Fatia 1:** Cancelamento e reagendamento transacionais (com política estruturada), módulo `customers` com **CRM 360°** e normalização de variantes de telefone BR, base de conhecimento RAG com `pgvector` (embeddings locais SHA-256 n-gram 768-D no modo `mock` + `text_hash` anti-reindexação desnecessária), gestão completa pela equipe na `/agenda` (CRUD catálogo/grade/políticas/`AI_CONFIGURATION` + Ficha 360° de Clientes), streaming (`streamText`) e expansão dos `evals` (OpenAI vs. Gemini).
 > - **Fatia 2:** Execução assíncrona durável com **Inngest** + **Transactional Outbox**, debouncing com agregação de rajadas (`pendingClientText`), ingestão assíncrona de conhecimento, lembretes agendados de reserva, protocolo de confirmação textual em 2 etapas (com guarda determinística pré-LLM) e transbordo multi-atendimento (`transferToHuman`, `atendente_user_id`, pausa automática com `ia_pausada_ate`, rastreio de entrega por mensagem e console na `/agenda`).
 > - **Fatia 3:** Canal WhatsApp em arquitetura hexagonal (`MessagingChannelPort`), adaptador oficial Meta Cloud API + adaptador simulado local (sandbox sem dependência de credenciais Meta), webhook autenticado (`X-Hub-Signature-256` + token por canal + bloqueio de `fromMe`/grupos/broadcast + deduplicação por `external_message_id` + resolução de tenant no servidor via `canais_whatsapp`) e E2E completo.
@@ -14,6 +15,7 @@
 ### Estado atual herdado da Fase 1 (verificado no repositório)
 
 A Fase 1 já entrega e valida:
+
 - **Núcleo transacional multitenant** em [schema.ts](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/db/schema.ts) e [0000_init.sql](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/db/migrations/0000_init.sql) com `estabelecimentos`, `vinculos_estabelecimento`, `servicos`, `profissionais`, `profissionais_servicos`, `disponibilidades_profissional`, `conversas`, `mensagens`, `ofertas_horario` e `reservas` (com `EXCLUDE USING gist` `reservas_sem_sobreposicao` filtrada por `WHERE ("status" = 'confirmada')` e `reservas_oferta_unique`).
 - **Módulos server-only isolados** em `src/modules/{organizations,services,professionals,conversations,scheduling,ai,auth}/`.
 - **Chat local com IA** em [service.ts](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/modules/ai/service.ts) e [tools.ts](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/modules/ai/tools.ts) com 4 ferramentas escopadas (`listServices`, `listProfessionals`, `updatePreferences`, `checkAvailability`), confirmação explícita em [confirm/route.ts](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/src/app/api/chat/confirm/route.ts) e inspeção de `RastroTurno`.
@@ -257,15 +259,15 @@ sequenceDiagram
 
 ### 3.1 Novos termos para [GLOSSARY.md](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/GLOSSARY.md)
 
-| Termo | Contrato (EN) | Definição |
-| --- | --- | --- |
-| Cliente | `Customer` | Pessoa identificada por telefone normalizado/WhatsApp ou vínculo opcional no chat, com estágio CRM, tags, notas e histórico em um estabelecimento. |
-| Documento de conhecimento | `KnowledgeDocument` | Conteúdo textual do estabelecimento (políticas, cuidados, FAQs) fragmentado e indexado em vetores (`pgvector`) para consulta por RAG. |
-| Configuração de IA | `AIConfiguration` | Parâmetros estruturados do estabelecimento para tom de voz, instruções extras, pausa humana e políticas numéricas de cancelamento/reagendamento. |
-| Transbordo | `HumanHandoff` | Transferência controlada da conversa para a equipe humana (com responsável e prazo de pausa), bloqueando respostas automáticas da IA até reativação. |
-| Ação pendente | `PendingAction` | Intenção explícita (confirmar, cancelar ou remarcar) vinculada à versão da conversa e aguardando aceite inequívoco no canal textual. |
-| Evento de saída | `OutboxEvent` | Registro persistido na mesma transação do domínio no PostgreSQL para publicação durável e idempotente no Inngest (`Transactional Outbox`). |
-| Lembrete | `AppointmentReminder` | Notificação agendada vinculada a uma reserva confirmada e revalidada antes do envio. |
+| Termo                     | Contrato (EN)         | Definição                                                                                                                                            |
+| ------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cliente                   | `Customer`            | Pessoa identificada por telefone normalizado/WhatsApp ou vínculo opcional no chat, com estágio CRM, tags, notas e histórico em um estabelecimento.   |
+| Documento de conhecimento | `KnowledgeDocument`   | Conteúdo textual do estabelecimento (políticas, cuidados, FAQs) fragmentado e indexado em vetores (`pgvector`) para consulta por RAG.                |
+| Configuração de IA        | `AIConfiguration`     | Parâmetros estruturados do estabelecimento para tom de voz, instruções extras, pausa humana e políticas numéricas de cancelamento/reagendamento.     |
+| Transbordo                | `HumanHandoff`        | Transferência controlada da conversa para a equipe humana (com responsável e prazo de pausa), bloqueando respostas automáticas da IA até reativação. |
+| Ação pendente             | `PendingAction`       | Intenção explícita (confirmar, cancelar ou remarcar) vinculada à versão da conversa e aguardando aceite inequívoco no canal textual.                 |
+| Evento de saída           | `OutboxEvent`         | Registro persistido na mesma transação do domínio no PostgreSQL para publicação durável e idempotente no Inngest (`Transactional Outbox`).           |
+| Lembrete                  | `AppointmentReminder` | Notificação agendada vinculada a uma reserva confirmada e revalidada antes do envio.                                                                 |
 
 ### 3.2 Alterações de Schema e Migrations (`src/db/schema.ts` + SQL)
 
@@ -293,7 +295,7 @@ sequenceDiagram
 
 1. **Dimensão única de embeddings (`vector(768)`) com adaptador `mock` determinístico (SHA-256 n-grams):**
    - Tanto OpenAI (`text-embedding-3-small` com `dimensions: 768`) quanto Google (`gemini-embedding-001` / `text-embedding-004` com `outputDimensionality: 768`) suportam 768 dimensões. No modo `AI_PROVIDER=mock`, a geração local L2-normalizada por tokens/bigramas/3-gramas exercita o índice `pgvector` real em testes e CI sem custo de API, e `text_hash` evita reindexar documentos inalterados.
-   - *Risco/trade-off:* ao trocar de provedor de embeddings após indexar documentos, o `modelo_embedding` diverge; por isso gravaremos `modelo_embedding` em `documentos_conhecimento` e exporemos botão de reindexação na `/agenda`.
+   - _Risco/trade-off:_ ao trocar de provedor de embeddings após indexar documentos, o `modelo_embedding` diverge; por isso gravaremos `modelo_embedding` em `documentos_conhecimento` e exporemos botão de reindexação na `/agenda`.
 2. **Normalização telefônica brasileira com variantes com/sem 9º dígito:**
    - Buscar variantes (`55 + DDD + [8|9] dígitos`) evita clientes duplicados entre cadastro manual da equipe e primeira mensagem do WhatsApp; o trade-off é garantir que as variantes fiquem estritamente isoladas por `estabelecimento_id` (nunca cruzar tenants).
 3. **Streaming no `/api/chat` com compatibilidade retroativa:**
@@ -308,6 +310,7 @@ sequenceDiagram
 ### Fatia 1 — Cancelamento/Reagendamento, CRM 360° (`customers`), RAG (`pgvector`), Gestão Web e Streaming/Evals
 
 #### Banco e Infraestrutura
+
 - **[MODIFY] `GLOSSARY.md`**: registrar os 7 novos termos de domínio da Fase 2.
 - **[MODIFY] `src/lib/auth.ts`** e **[MODIFY] `src/lib/auth-client.ts`**: ativar plugin `organization()` no servidor (`better-auth/plugins`) com hook `afterCreateOrganization` (provisionando `estabelecimentos` + `configuracoes_ia`) e `organizationClient()` no cliente (`better-auth/client/plugins`).
 - **[MODIFY] `src/modules/auth/{repository.ts,service.ts}`**: resolver vínculos pela tabela `member` + `organization` do plugin Better Auth (com suporte a `session.activeOrganizationId` e vínculo para `estabelecimentos.auth_organization_id`), mantendo o isolamento multitenant em `requireStaffOrganizationAccess`.
@@ -316,6 +319,7 @@ sequenceDiagram
 - **[MODIFY] `src/lib/env.ts`** e **[MODIFY] `.env.example`**: adicionar `AI_EMBEDDING_MODEL`.
 
 #### Módulos de Domínio
+
 - **[NEW] `src/modules/customers/{schemas.ts,rules.ts,repository.ts,service.ts}`**:
   - `normalizeBrazilianPhone` e `buildPhoneLookupVariants` em `rules.ts` (tratando DDI `55`, `0` de operadora e 9º dígito).
   - `resolveOrUpsertCustomer`, `getCustomerDossier360` (cliente + reservas + conversas + gasto total calculado no banco), `updateCustomerCrmFields` (`tags`, `notas`, `estagio`), `linkCustomerToConversation`, `listOrganizationCustomers`.
@@ -335,6 +339,7 @@ sequenceDiagram
   - `listCustomerAppointments(organizationId, { conversationId?, customerId? })`.
 
 #### IA, Streaming e Evals
+
 - **[MODIFY] `src/modules/ai/{schemas.ts,provider.ts,context-builder.ts,tools.ts,mock-provider.ts,service.ts}`**:
   - `context-builder.ts` incorpora `AIConfiguration` e reservas ativas da conversa/cliente.
   - Novas ferramentas em `tools.ts`: `getServiceDetails`, `searchKnowledgeBase`, `transferToHuman`, `listMyAppointments`.
@@ -343,6 +348,7 @@ sequenceDiagram
   - Novos cenários (RAG de política/cuidados sem alucinar nem vazar outro tenant, detalhes de serviço, cancelamento/reagendamento com janela mínima, transbordo humano) e comparativo lado a lado `openai` vs. `google` com TTFB, latência total, tokens e custo.
 
 #### Rotas HTTP e Interfaces Web
+
 - **[NEW] `src/app/api/chat/cancel/route.ts`** e **[NEW] `src/app/api/chat/reschedule/route.ts`**
 - **[MODIFY] `src/app/api/chat/route.ts`**: streaming opcional (`streamText`) mantendo compatibilidade JSON, além de vínculo opcional com `customerPhone` / `customerName`.
 - **[NEW] `src/app/api/staff/{services,professionals,knowledge,ai-config,customers,customers/[id],appointments/[id]/cancel,appointments/[id]/reschedule}/route.ts`**
@@ -350,6 +356,7 @@ sequenceDiagram
 - **[MODIFY] `src/modules/scheduling/components/agenda-dashboard.tsx`** e **[NEW] `src/modules/{scheduling,customers,knowledge}/components/{catalog-manager.tsx,professionals-manager.tsx,knowledge-manager.tsx,ai-config-panel.tsx,customers-crm-panel.tsx,customer-dossier-sheet.tsx}`**: abas na `/agenda` para Reservas, Clientes (CRM 360°), Serviços, Profissionais, Conhecimento (RAG) e Config. IA.
 
 #### Testes da Fatia 1
+
 - **[NEW] `tests/unit/{customers-rules.test.ts,knowledge-rules.test.ts,scheduling-lifecycle-rules.test.ts}`**
 - **[NEW] `tests/integration/{knowledge-rag.test.ts,reschedule-and-cancel.test.ts,customers-crm.test.ts,staff-management-api.test.ts}`**
 
@@ -358,6 +365,7 @@ sequenceDiagram
 ### Fatia 2 — Transactional Outbox, Inngest, Confirmação Textual em 2 Etapas, Lembretes e Console de Transbordo
 
 #### Banco e Infraestrutura
+
 - **[MODIFY] `src/db/schema.ts`** e **[NEW] `src/db/migrations/0003_outbox_reminders.sql`**: `eventos_outbox`, `lembretes_reserva` e colunas de autoria/entrega (`autor_user_id`, `autor_nome`, `canal_mensagem_id`, `status_envio`, `erro_envio`) em `mensagens`.
 - **[NEW] `src/infrastructure/outbox/{schemas.ts,repository.ts,service.ts}`**: gravação transacional em `eventos_outbox` e `dispatchPendingOutboxEvents`.
 - **[MODIFY] `src/inngest/events.ts`**, **[NEW] `src/inngest/handlers.ts`** e **[MODIFY] `src/inngest/functions/index.ts`**:
@@ -366,12 +374,14 @@ sequenceDiagram
   - `cancelAppointmentReminders`, `ingestKnowledgeDocumentJob`, `outboxRelayCron`.
 
 #### Confirmação Textual em 2 Etapas e Transbordo na `/agenda`
+
 - **[NEW] `src/modules/conversations/textual-confirmation.ts`** e **[MODIFY] `src/modules/conversations/{rules.ts,repository.ts,service.ts}`**:
   - Gestão transacional de `acao_pendente`, seleção numérica (`1..N`), bloqueio de ambiguidade, pausa automática por `pausa_humana_horas` e casos de uso de transbordo multi-atendimento (`listHandoffConversations`, `assumeConversationHandoff`, `releaseConversationHandoff`, `sendStaffConversationReply`, `reactivateConversationAi`).
 - **[MODIFY] `src/modules/ai/{tools.ts,context-builder.ts,service.ts}`**: ferramentas de preparação (`prepareAppointmentConfirmation`, `prepareAppointmentCancellation`, `prepareAppointmentReschedule`).
 - **[NEW] `src/app/api/staff/conversations/[id]/{reply,handoff}/route.ts`** e **[NEW] `src/modules/conversations/components/handoff-console.tsx`**: aba **"Atendimentos / Transbordos"** na `/agenda` com status de entrega das mensagens e controle assumir/devolver/reativar IA.
 
 #### Testes da Fatia 2
+
 - **[NEW] `tests/unit/{textual-confirmation.test.ts,outbox-and-reminders.test.ts}`**
 - **[NEW] `tests/integration/{inngest-outbox-pipeline.test.ts,textual-confirmation-and-handoff.test.ts}`**
 
@@ -380,22 +390,26 @@ sequenceDiagram
 ### Fatia 3 — Canal WhatsApp Hexagonal (Meta Cloud API + Simulador Local) e E2E Completo
 
 #### Banco e Infraestrutura
+
 - **[MODIFY] `src/db/schema.ts`** e **[NEW] `src/db/migrations/0004_whatsapp_channel.sql`**: `canais_whatsapp`, `mensagens_canal_recebidas` e `mensagens_sandbox_whatsapp`.
 - **[MODIFY] `src/db/seed.ts`**: canais sandbox/demo para `salao-ambar` e `barbearia-norte`.
 - **[MODIFY] `src/lib/env.ts`** e **[MODIFY] `.env.example`**: variáveis `WHATSAPP_*`.
 
 #### Port & Adaptadores Hexagonais
+
 - **[NEW] `src/infrastructure/adapters/whatsapp/{port.ts,meta-cloud-adapter.ts,simulated-adapter.ts,factory.ts}`**:
   - `MetaWhatsAppCloudAdapter`: validação `X-Hub-Signature-256`, parser Meta Webhook e filtro contra `fromMe`/grupos/broadcast/newsletters.
   - `SimulatedWhatsAppAdapter`: modo sandbox seguro para testes locais e E2E sem envio externo real.
 - **[NEW] `src/modules/conversations/inbound-channel.ts`**: `receiveInboundChannelMessage` (resolução de tenant exclusivamente por `canais_whatsapp.phone_number_id`, deduplicação por `external_message_id`, `resolveOrUpsertCustomer` por variantes de telefone BR, gravação + outbox transacional).
 
 #### Rotas, Sandbox UI e E2E
+
 - **[NEW] `src/app/api/webhooks/whatsapp/route.ts`** (`GET` verify challenge + `POST` HMAC-SHA256 / token do canal + deduplicação + HTTP 200 rápido).
 - **[NEW] `src/app/api/sandbox/whatsapp/route.ts`**, **[NEW] `src/app/whatsapp-sandbox/page.tsx`** e **[NEW] `src/modules/conversations/components/{whatsapp-sandbox.tsx,whatsapp-message-text.tsx}`** (suporte a formatação WhatsApp, rajada de mensagens, opções numeradas e inspeção de status).
 - **[MODIFY] `tests/e2e/mvp-flow.spec.ts`** e **[NEW] `tests/e2e/phase2-flow.spec.ts`**.
 
 #### Testes da Fatia 3
+
 - **[NEW] `tests/unit/whatsapp-meta-adapter.test.ts`**
 - **[NEW] `tests/integration/whatsapp-inbound-e2e.test.ts`**
 

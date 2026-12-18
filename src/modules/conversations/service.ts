@@ -5,6 +5,7 @@ import {
   findMessagesByConversation,
   insertConversation,
   insertMessageInConversation,
+  markConversationWaitingForHuman,
   updatePreferencesWithLock,
 } from "./repository";
 import {
@@ -103,4 +104,25 @@ export async function updateConversationPreferences(
   }
 
   return result;
+}
+
+/**
+ * Transitions a conversation to waiting for human staff and pauses AI automation.
+ */
+export async function requestHumanHandoff(
+  organizationId: string,
+  conversationId: string,
+  reason: string,
+  pauseHours = 12,
+): Promise<ConversationDTO> {
+  const updated = await markConversationWaitingForHuman(
+    organizationId,
+    conversationId,
+    reason,
+    pauseHours,
+  );
+  if (!updated) {
+    throw new ConversationNotFoundError(conversationId);
+  }
+  return updated;
 }

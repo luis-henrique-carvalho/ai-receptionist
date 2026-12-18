@@ -8,12 +8,12 @@ O [PRD.md](docs/PRD.md) define o escopo e os critérios de sucesso do MVP. O [AR
 
 O [factory.yaml](factory.yaml) usa a [Open Factory Spec 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/main/SPEC.md). A Factory organiza os agentes que desenvolvem o software. O atendente que conversa com clientes será parte da aplicação.
 
-| Etapa | Worker | Entrega |
-| --- | --- | --- |
-| Planejar | Foreman | Escopo de ponta a ponta e decisões com Luís |
-| Implementar | Implementador | Fluxo executável, verificações e diff identificado |
-| Revisar | Revisor | Parecer independente sobre a mudança e os critérios de aceite |
-| Apresentar | Foreman | Demonstração, limitações e decisões técnicas |
+| Etapa       | Worker        | Entrega                                                       |
+| ----------- | ------------- | ------------------------------------------------------------- |
+| Planejar    | Foreman       | Escopo de ponta a ponta e decisões com Luís                   |
+| Implementar | Implementador | Fluxo executável, verificações e diff identificado            |
+| Revisar     | Revisor       | Parecer independente sobre a mudança e os critérios de aceite |
+| Apresentar  | Foreman       | Demonstração, limitações e decisões técnicas                  |
 
 O início é manual, com um implementador por entrega. Isso dá um dono ao fluxo que cruza chat, ferramentas e agenda. Para delegar trabalho em paralelo depois, primeiro combine os contratos entre as partes e mantenha cada implementação em sua própria branch ou worktree.
 

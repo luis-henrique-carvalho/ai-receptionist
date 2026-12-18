@@ -47,6 +47,27 @@ export const CheckAvailabilityToolSchema = z.object({
 
 export type CheckAvailabilityToolInput = z.input<typeof CheckAvailabilityToolSchema>;
 
+export const GetServiceDetailsToolSchema = z.object({
+  serviceId: z.string().uuid(),
+});
+export type GetServiceDetailsToolInput = z.infer<typeof GetServiceDetailsToolSchema>;
+
+export const SearchKnowledgeBaseToolSchema = z.object({
+  query: z.string().trim().min(2).max(300),
+  limit: z.number().int().min(1).max(6).optional().default(3),
+});
+export type SearchKnowledgeBaseToolInput = z.input<typeof SearchKnowledgeBaseToolSchema>;
+
+export const TransferToHumanToolSchema = z.object({
+  reason: z.string().trim().min(3).max(400),
+});
+export type TransferToHumanToolInput = z.infer<typeof TransferToHumanToolSchema>;
+
+export const ListMyAppointmentsToolSchema = z.object({
+  status: z.enum(["confirmed", "cancelled", "all"]).optional().default("confirmed"),
+});
+export type ListMyAppointmentsToolInput = z.input<typeof ListMyAppointmentsToolSchema>;
+
 export const RunReceptionistTurnInputSchema = z.object({
   organizationId: z.string().uuid(),
   conversationId: z.string().uuid(),

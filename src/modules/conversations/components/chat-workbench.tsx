@@ -101,18 +101,23 @@ function OfferCard({
   offer,
   timezone,
   confirmingOfferId,
+  reschedulingAppointmentId,
   disabled,
   onConfirm,
+  onRescheduleConfirm,
 }: {
   offer: SerializedTimeSlotOfferDTO;
   timezone: string;
   confirmingOfferId: string | null;
+  reschedulingAppointmentId: string | null;
   disabled: boolean;
   onConfirm: (offerId: string) => void;
+  onRescheduleConfirm: (offerId: string) => void;
 }) {
   const statusInfo = OFFER_STATUS_CONFIG[offer.status];
   const isConfirming = confirmingOfferId === offer.id;
   const canConfirm = offer.status === "active" && !disabled;
+  const isRescheduleMode = reschedulingAppointmentId !== null;
 
   return (
     <Card size="sm" className="border-border/80 bg-background">
@@ -159,9 +164,15 @@ function OfferCard({
           size="sm"
           disabled={!canConfirm}
           aria-busy={isConfirming}
-          onClick={() => onConfirm(offer.id)}
+          onClick={() => (isRescheduleMode ? onRescheduleConfirm(offer.id) : onConfirm(offer.id))}
         >
-          {isConfirming ? "Confirmando..." : "Confirmar horário"}
+          {isConfirming
+            ? isRescheduleMode
+              ? "Remarcando..."
+              : "Confirmando..."
+            : isRescheduleMode
+              ? "Remarcar para este horário"
+              : "Confirmar horário"}
         </Button>
       </CardFooter>
     </Card>
@@ -238,15 +249,26 @@ function TurnTraceInspector({ message }: { message: SerializedMessageDTO }) {
 function ConfirmedAppointmentItem({
   appointment,
   timezone,
+  busy,
+  isRescheduling,
+  onCancel,
+  onStartReschedule,
 }: {
   appointment: SerializedAppointmentDTO;
   timezone: string;
+  busy: boolean;
+  isRescheduling: boolean;
+  onCancel: (appointmentId: string) => void;
+  onStartReschedule: (appointmentId: string) => void;
 }) {
+  const isConfirmed = appointment.status === "confirmed";
   return (
     <div className="rounded-lg border border-border bg-muted/30 p-3 text-xs">
       <div className="flex items-center justify-between gap-2">
         <span className="font-semibold text-foreground">{appointment.serviceName}</span>
-        <Badge variant="secondary">Confirmada</Badge>
+        <Badge variant={isConfirmed ? "secondary" : "outline"}>
+          {isConfirmed ? "Confirmada" : "Cancelada"}
+        </Badge>
       </div>
       <div className="mt-1 space-y-0.5 text-muted-foreground">
         <p>Profissional: {appointment.professionalName}</p>
@@ -257,19 +279,44 @@ function ConfirmedAppointmentItem({
         </p>
         <p>Cliente: {appointment.customerName}</p>
       </div>
+      {isConfirmed ? (
+        <div className="mt-2 flex gap-2">
+          <Button
+            type="button"
+            size="xs"
+            variant={isRescheduling ? "default" : "outline"}
+            disabled={busy}
+            onClick={() => onStartReschedule(appointment.id)}
+          >
+            {isRescheduling ? "Selecionando horário..." : "Remarcar"}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="destructive"
+            disabled={busy}
+            onClick={() => onCancel(appointment.id)}
+          >
+            Cancelar
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /**
- * Interactive local chat workbench for the AI receptionist MVP.
+ * Interactive local chat workbench for the AI receptionist.
  */
 export function ChatWorkbench({ initialState }: ChatWorkbenchProps) {
   const [chatState, setChatState] = useState<ChatStateDTO>(initialState);
   const [messageInput, setMessageInput] = useState("");
   const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [streamingReply, setStreamingReply] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   const [confirmingOfferId, setConfirmingOfferId] = useState<string | null>(null);
+  const [reschedulingAppointmentId, setReschedulingAppointmentId] = useState<string | null>(null);
   const [isResetting, setIsResetting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -288,28 +335,76 @@ export function ChatWorkbench({ initialState }: ChatWorkbenchProps) {
 
     setErrorMessage(null);
     setIsSending(true);
+    setStreamingReply("");
 
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
         body: JSON.stringify({
           message: trimmed,
           organizationSlug: chatState.organization.slug,
+          stream: true,
+          customerName: customerName.trim() || undefined,
+          customerPhone: customerPhone.trim() || undefined,
         }),
       });
 
-      const payload = (await response.json()) as ChatStateDTO & { message?: string };
-      if (!response.ok) {
-        setErrorMessage(payload.message || "Não foi possível enviar a mensagem.");
+      const contentType = response.headers.get("content-type") ?? "";
+      if (!response.ok || !contentType.includes("text/event-stream") || !response.body) {
+        const payload = (await response.json()) as ChatStateDTO & { message?: string };
+        if (!response.ok) {
+          setErrorMessage(payload.message || "Não foi possível enviar a mensagem.");
+          return;
+        }
+        setChatState(payload);
+        setMessageInput("");
         return;
       }
 
-      setChatState(payload);
-      setMessageInput("");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let accumulated = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split("\n\n");
+        buffer = events.pop() ?? "";
+
+        for (const rawEvent of events) {
+          const line = rawEvent.split("\n").find((l) => l.startsWith("data: "));
+          if (!line) {
+            continue;
+          }
+          const parsed = JSON.parse(line.slice(6)) as
+            | { type: "delta"; delta: string }
+            | { type: "state"; state: ChatStateDTO }
+            | { type: "error"; message: string };
+
+          if (parsed.type === "delta") {
+            accumulated += parsed.delta;
+            setStreamingReply(accumulated);
+          } else if (parsed.type === "state") {
+            setChatState(parsed.state);
+            setMessageInput("");
+            setStreamingReply(null);
+          } else if (parsed.type === "error") {
+            setErrorMessage(parsed.message);
+          }
+        }
+      }
     } catch {
       setErrorMessage("Falha de conexão ao enviar mensagem. Tente novamente.");
     } finally {
+      setStreamingReply(null);
       setIsSending(false);
     }
   }
@@ -351,6 +446,63 @@ export function ChatWorkbench({ initialState }: ChatWorkbenchProps) {
       }
     } catch {
       setErrorMessage("Falha de conexão ao confirmar horário. Tente novamente.");
+    } finally {
+      setConfirmingOfferId(null);
+    }
+  }
+
+  async function handleCancelAppointment(appointmentId: string) {
+    if (isBusy) {
+      return;
+    }
+    setErrorMessage(null);
+    setIsSending(true);
+    try {
+      const response = await fetch("/api/chat/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ appointmentId }),
+      });
+      const payload = (await response.json()) as { message?: string; state?: ChatStateDTO };
+      if (payload.state) {
+        setChatState(payload.state);
+      }
+      if (!response.ok) {
+        setErrorMessage(payload.message || "Não foi possível cancelar esta reserva.");
+      }
+    } catch {
+      setErrorMessage("Falha de conexão ao cancelar reserva.");
+    } finally {
+      setIsSending(false);
+    }
+  }
+
+  async function handleRescheduleToOffer(targetOfferId: string) {
+    if (!reschedulingAppointmentId || isBusy) {
+      return;
+    }
+    setErrorMessage(null);
+    setConfirmingOfferId(targetOfferId);
+    try {
+      const response = await fetch("/api/chat/reschedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appointmentId: reschedulingAppointmentId,
+          targetOfferId,
+        }),
+      });
+      const payload = (await response.json()) as { message?: string; state?: ChatStateDTO };
+      if (payload.state) {
+        setChatState(payload.state);
+      }
+      if (!response.ok) {
+        setErrorMessage(payload.message || "Não foi possível remarcar esta reserva.");
+      } else {
+        setReschedulingAppointmentId(null);
+      }
+    } catch {
+      setErrorMessage("Falha de conexão ao remarcar reserva.");
     } finally {
       setConfirmingOfferId(null);
     }
@@ -516,8 +668,12 @@ export function ChatWorkbench({ initialState }: ChatWorkbenchProps) {
                               offer={offer}
                               timezone={chatState.organization.timezone}
                               confirmingOfferId={confirmingOfferId}
+                              reschedulingAppointmentId={reschedulingAppointmentId}
                               disabled={isBusy}
                               onConfirm={(offerId) => void handleConfirmOffer(offerId)}
+                              onRescheduleConfirm={(offerId) =>
+                                void handleRescheduleToOffer(offerId)
+                              }
                             />
                           ))}
                         </div>
@@ -531,6 +687,14 @@ export function ChatWorkbench({ initialState }: ChatWorkbenchProps) {
                     </div>
                   );
                 })}
+                {streamingReply !== null ? (
+                  <div className="flex flex-col items-start">
+                    <div className="max-w-[90%] rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm whitespace-pre-line text-foreground">
+                      <div className="mb-1 text-[11px] font-medium opacity-75">Atendente</div>
+                      <p>{streamingReply || "Digitando..."}</p>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             )}
           </CardContent>
@@ -586,20 +750,43 @@ export function ChatWorkbench({ initialState }: ChatWorkbenchProps) {
             <CardHeader>
               <CardTitle className="text-base">Dados da cliente</CardTitle>
               <CardDescription>
-                Nome opcional usado ao confirmar uma oferta de horário.
+                Nome e telefone opcionais para vincular seu cadastro no CRM e confirmar reservas.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2">
-              <Label htmlFor="customer-name">Nome para a reserva</Label>
-              <Input
-                id="customer-name"
-                value={customerName}
-                onChange={(event) => setCustomerName(event.target.value)}
-                placeholder="Ex.: Maria Silva"
-                disabled={isBusy}
-              />
+            <CardContent className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="customer-name">Nome para a reserva</Label>
+                <Input
+                  id="customer-name"
+                  value={customerName}
+                  onChange={(event) => setCustomerName(event.target.value)}
+                  placeholder="Ex.: Maria Silva"
+                  disabled={isBusy}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="customer-phone">Telefone / WhatsApp (opcional)</Label>
+                <Input
+                  id="customer-phone"
+                  value={customerPhone}
+                  onChange={(event) => setCustomerPhone(event.target.value)}
+                  placeholder="Ex.: (11) 99999-1111"
+                  disabled={isBusy}
+                />
+              </div>
             </CardContent>
           </Card>
+
+          {chatState.conversation?.attendanceStatus === "aguardando_humano" ||
+          chatState.conversation?.attendanceStatus === "humano_ativo" ? (
+            <Alert>
+              <AlertCircle className="size-4" aria-hidden="true" />
+              <AlertTitle className="text-xs">Atendimento humano acionado</AlertTitle>
+              <AlertDescription className="text-xs">
+                Sua conversa foi encaminhada para a equipe do estabelecimento.
+              </AlertDescription>
+            </Alert>
+          ) : null}
 
           <Card>
             <CardHeader>
@@ -620,6 +807,12 @@ export function ChatWorkbench({ initialState }: ChatWorkbenchProps) {
                       key={appointment.id}
                       appointment={appointment}
                       timezone={chatState.organization.timezone}
+                      busy={isBusy}
+                      isRescheduling={reschedulingAppointmentId === appointment.id}
+                      onCancel={(id) => void handleCancelAppointment(id)}
+                      onStartReschedule={(id) =>
+                        setReschedulingAppointmentId((prev) => (prev === id ? null : id))
+                      }
                     />
                   ))}
                 </div>

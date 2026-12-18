@@ -1,33 +1,29 @@
 import "server-only";
 
 import { asc, eq } from "drizzle-orm";
-import {
-  db,
-  estabelecimentos,
-  vinculosEstabelecimento,
-  type DbExecutor,
-} from "@/infrastructure/db";
+import { db, estabelecimentos, member, organization, type DbExecutor } from "@/infrastructure/db";
 import type { StaffMembershipDTO } from "./schemas";
 
 /**
- * Lists all active organization memberships linked to the authenticated user.
+ * Lists all active organization memberships linked to the authenticated user via Better Auth
+ * `member` and `organization` tables.
  */
 export async function findStaffMembershipsByUserId(
   userId: string,
   executor: DbExecutor = db,
 ): Promise<StaffMembershipDTO[]> {
-  const rows = await executor
+  return executor
     .select({
       organizationId: estabelecimentos.id,
+      authOrganizationId: estabelecimentos.authOrganizationId,
       organizationSlug: estabelecimentos.slug,
       organizationName: estabelecimentos.nome,
       timezone: estabelecimentos.fusoHorario,
-      role: vinculosEstabelecimento.papel,
+      role: member.role,
     })
-    .from(vinculosEstabelecimento)
-    .innerJoin(estabelecimentos, eq(estabelecimentos.id, vinculosEstabelecimento.estabelecimentoId))
-    .where(eq(vinculosEstabelecimento.userId, userId))
+    .from(member)
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .innerJoin(estabelecimentos, eq(estabelecimentos.authOrganizationId, organization.id))
+    .where(eq(member.userId, userId))
     .orderBy(asc(estabelecimentos.nome));
-
-  return rows;
 }

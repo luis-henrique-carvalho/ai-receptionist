@@ -10,6 +10,7 @@
 Com as Fatias 1 (`fc99fce`) e 2 (`21d1fc7`) concluídas, o visitante já conversa no chat local, recebe ofertas reais vinculadas à versão da conversa e confirma horários com garantia transacional no PostgreSQL (`EXCLUDE USING gist`).
 
 Para concluir o MVP definido no [PRD.md](file:///home/luis/repositories/new-repositóries/ai-engineering-in-practice/ai-receptionist/docs/PRD.md), faltam três pilares:
+
 1. **Acesso restrito da equipe à agenda (`R7`):** Login/logout com Better Auth e verificação estrita de vínculo em `vinculos_estabelecimento`, garantindo que visitantes, sessões encerradas e gestores de outro estabelecimento não acessem dados alheios.
 2. **Avaliações de IA reproduzíveis (`R6` e métricas de qualidade/latência/custo):** Conjunto fixo cobrindo os 5 cenários do PRD, executável em modo `mock` (offline) ou contra provedores reais (`openai` / `google`).
 3. **Verificação E2E no navegador (Playwright):** Fluxo completo do chat visitante → confirmação → login da responsável → conferência da reserva na agenda → bloqueio após logout.
@@ -82,12 +83,14 @@ sequenceDiagram
 ## 4. Mudanças Propostas (Arquivo por Arquivo)
 
 ### 4.1 Módulo `auth` (`src/modules/auth/`)
+
 - **[NEW] `src/modules/auth/schemas.ts`**: Schemas Zod para `LoginInputSchema` (`email`, `password`), `StaffMembershipDTO` (`organizationId`, `organizationSlug`, `organizationName`, `timezone`, `role`) e `StaffSessionContextDTO`.
 - **[NEW] `src/modules/auth/repository.ts`**: `import "server-only"`; `findStaffMembershipsByUserId(userId)` consultando `vinculos_estabelecimento` + `estabelecimentos`.
 - **[NEW] `src/modules/auth/service.ts`**: `import "server-only"`; `StaffUnauthorizedError` (`401`), `StaffForbiddenError` (`403`), `getStaffSessionContext(requestHeaders)` e `requireStaffOrganizationAccess(requestHeaders, requestedOrganizationSlug?)`.
 - **[NEW] `src/modules/auth/components/login-form.tsx`**: Client Component (`"use client"`) usando `react-hook-form` + `zodResolver` + `authClient.signIn.email`, acessível por teclado (`Label`, `Input`, `Field`, `Alert`, `Button`), com atalho visual discreto exibindo a conta fictícia de demonstração (`responsavel@salao-ambar.demo`).
 
 ### 4.2 Rotas e Páginas da Agenda (`src/app/` + `src/modules/scheduling/components/`)
+
 - **[NEW] `src/app/api/agenda/route.ts`**: `GET` protegida por `requireStaffOrganizationAccess(request.headers, organizationSlug)`, validando filtros opcionais (`date`, `professionalId`) via Zod e retornando estabelecimento autorizado, profissionais, serviços e reservas (`listAppointments`). Mapeia `StaffUnauthorizedError` → `401` e `StaffForbiddenError` → `403`.
 - **[NEW] `src/modules/scheduling/components/agenda-dashboard.tsx`**: Client Component (`"use client"`) exibindo cabeçalho com estabelecimento e responsável logado, botão **"Sair"** (`authClient.signOut` + redirecionamento para `/login`), filtros por profissional/status, lista/cards de reservas confirmadas (horário local, cliente, serviço, profissional, valor) e link de volta para o chat.
 - **[NEW] `src/app/login/page.tsx`**: Server Component que redireciona para `/agenda` se já houver sessão válida ou renderiza `LoginForm`.
@@ -95,6 +98,7 @@ sequenceDiagram
 - **[MODIFY] `src/modules/conversations/components/chat-workbench.tsx`**: Adicionar botão/link `"Área da equipe"` para `/agenda` no cabeçalho do chat.
 
 ### 4.3 Suíte de Avaliações (`evals/`)
+
 - **[NEW] `evals/datasets/mvp-scenarios.json`**: Conjunto fixo de 5 cenários fictícios cobrindo todos os requisitos de avaliação do PRD:
   1. `typical_booking_request`: pedido típico dentro do orçamento e período;
   2. `preference_adjustment`: troca de serviço/profissional invalidando ofertas antigas;
@@ -104,6 +108,7 @@ sequenceDiagram
 - **[MODIFY] `evals/run-evals.ts`**: Executor estruturado que carrega o dataset, executa cada cenário usando `DEMO_REFERENCE_NOW` (e cleanup garantido ao final), valida asserções determinísticas por caso (ferramentas esperadas, aderência de preço/duração, efeito na reserva) e imprime relatório consolidado com taxa de acerto, latência média, tokens e custo estimado por conversa.
 
 ### 4.4 Testes de Integração e E2E (`tests/`)
+
 - **[NEW] `tests/integration/auth-and-agenda.test.ts`**: Testes reais contra PostgreSQL + `auth.api.signInEmail` / `auth.api.signOut` + `GET /api/agenda` provando:
   1. Visitante sem sessão recebe `401`;
   2. Conta `responsavel@salao-ambar.demo` consulta a agenda do `salao-ambar` e enxerga reservas gravadas;

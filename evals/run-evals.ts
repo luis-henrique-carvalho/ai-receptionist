@@ -6,7 +6,11 @@ import { z } from "zod";
 import { conversas, db, getPgClient, reservas } from "@/db";
 import { resolveProviderConfig } from "@/modules/ai/provider";
 import { runReceptionistTurn } from "@/modules/ai/service";
-import { createConversation, recordMessage } from "@/modules/conversations/service";
+import {
+  createConversation,
+  getConversation,
+  recordMessage,
+} from "@/modules/conversations/service";
 import { getOrganizationBySlug } from "@/modules/organizations/service";
 import { SchedulingDomainError } from "@/modules/scheduling/errors";
 import {
@@ -35,6 +39,9 @@ const TurnEvalSpecSchema = z.object({
   expectPreviousOffersInvalidated: z.boolean().optional(),
   expectConfirmOldOfferError: z.string().optional(),
   expectedReplyMentionsAny: z.array(z.string()).optional(),
+  expectedAttendanceStatus: z
+    .enum(["ia_ativa", "aguardando_humano", "humano_ativo", "encerrada"])
+    .optional(),
   verifyCatalogAdherence: z.boolean().optional(),
   simulateCompetingBooking: z
     .object({
@@ -102,10 +109,34 @@ async function cleanupEvalConversations(conversationIds: readonly string[]): Pro
  * Runs the fixed MVP evaluation dataset against PostgreSQL and the configured AI provider,
  * validating deterministic tool calls, catalog adherence, invalidation, ambiguity guards, and conflict recovery.
  */
-export async function runEvals() {
-  const datasetPath = path.join(process.cwd(), "evals", "datasets", "mvp-scenarios.json");
-  const rawDataset = JSON.parse(fs.readFileSync(datasetPath, "utf8")) as unknown;
-  const dataset = EvalDatasetSchema.parse(rawDataset);
+export async function runEvals(options?: {
+  dataset?: "mvp" | "phase2" | "all";
+  keepAlive?: boolean;
+}) {
+  const mode =
+    options?.dataset ?? (process.env.EVAL_DATASET as "mvp" | "phase2" | "all" | undefined) ?? "all";
+  const files =
+    mode === "mvp"
+      ? ["mvp-scenarios.json"]
+      : mode === "phase2"
+        ? ["phase2-scenarios.json"]
+        : ["mvp-scenarios.json", "phase2-scenarios.json"];
+
+  const primaryDatasetPath = path.join(process.cwd(), "evals", "datasets", files[0]!);
+  const baseDataset = EvalDatasetSchema.parse(
+    JSON.parse(fs.readFileSync(primaryDatasetPath, "utf8")) as unknown,
+  );
+  const mergedScenarios = [...baseDataset.scenarios];
+  for (const extraFile of files.slice(1)) {
+    const extraPath = path.join(process.cwd(), "evals", "datasets", extraFile);
+    if (fs.existsSync(extraPath)) {
+      const parsedExtra = EvalDatasetSchema.parse(
+        JSON.parse(fs.readFileSync(extraPath, "utf8")) as unknown,
+      );
+      mergedScenarios.push(...parsedExtra.scenarios);
+    }
+  }
+  const dataset = { ...baseDataset, scenarios: mergedScenarios };
 
   const referenceNow = resolveEvalReferenceNow(dataset.defaultReferenceNow);
   const providerConfig = resolveProviderConfig();
@@ -420,6 +451,15 @@ export async function runEvals() {
           }
         }
 
+        if (turnSpec.expectedAttendanceStatus) {
+          const updatedConv = await getConversation(organization.id, conversation.id);
+          if (updatedConv?.attendanceStatus !== turnSpec.expectedAttendanceStatus) {
+            failures.push(
+              `Turn ${turnIdx + 1}: expected attendanceStatus "${turnSpec.expectedAttendanceStatus}", got "${updatedConv?.attendanceStatus}".`,
+            );
+          }
+        }
+
         if (turnSpec.confirmRecoveryOffer) {
           const recoveryOffer = offersToEvaluate[0];
           if (!recoveryOffer) {
@@ -472,7 +512,9 @@ export async function runEvals() {
     }
   } finally {
     await cleanupEvalConversations(createdConversationIds);
-    await getPgClient().end();
+    if (!options?.keepAlive) {
+      await getPgClient().end();
+    }
   }
 
   const passed = results.filter((result) => result.passed).length;
@@ -499,9 +541,11 @@ export async function runEvals() {
 
   console.log(JSON.stringify(report, null, 2));
 
-  if (passed < total) {
+  if (passed < total && require.main === module) {
     process.exitCode = 1;
   }
+
+  return report;
 }
 
 if (require.main === module) {

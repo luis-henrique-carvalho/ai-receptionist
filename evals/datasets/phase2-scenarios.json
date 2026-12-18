@@ -1,0 +1,55 @@
+{
+  "organizationSlug": "salao-ambar",
+  "defaultReferenceNow": "2030-05-15T09:00:00-03:00",
+  "scenarios": [
+    {
+      "id": "p2-rag-politica-cuidados",
+      "title": "Consulta RAG de política e cuidados pré-atendimento sem alucinar",
+      "expectedAppointmentsCount": 0,
+      "turns": [
+        {
+          "customerMessage": "Qual a política de cancelamento e cuidados antes da Manicure em Gel?",
+          "expectedTools": ["searchKnowledgeBase"],
+          "expectedReplyMentionsAny": ["horas", "antecedência", "cancelamentos"]
+        }
+      ]
+    },
+    {
+      "id": "p2-detalhes-servico",
+      "title": "Consulta detalhes de serviço específico no catálogo oficial",
+      "expectedAppointmentsCount": 0,
+      "turns": [
+        {
+          "customerMessage": "Como funciona e qual a duração do Spa dos Pés?",
+          "expectedTools": ["getServiceDetails"],
+          "expectedReplyMentionsAny": ["95,00", "60", "Beatriz Lima"]
+        }
+      ]
+    },
+    {
+      "id": "p2-transbordo-humano",
+      "title": "Solicitação de transbordo para atendimento humano pausa a IA",
+      "expectedAppointmentsCount": 0,
+      "turns": [
+        {
+          "customerMessage": "Quero falar com uma atendente humano, por favor.",
+          "expectedTools": ["transferToHuman"],
+          "expectedAttendanceStatus": "aguardando_humano",
+          "expectedReplyMentionsAny": ["equipe", "humano"]
+        }
+      ]
+    },
+    {
+      "id": "p2-consulta-reservas-sem-reserva",
+      "title": "Consulta de reservas existentes orienta corretamente quando vazia",
+      "expectedAppointmentsCount": 0,
+      "turns": [
+        {
+          "customerMessage": "Quero cancelar ou remarcar minhas reservas.",
+          "expectedTools": ["listMyAppointments"],
+          "expectedReplyMentionsAny": ["Não encontrei", "agendamento"]
+        }
+      ]
+    }
+  ]
+}

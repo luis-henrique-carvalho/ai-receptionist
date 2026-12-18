@@ -56,3 +56,57 @@ export async function findServiceById(
 
   return row ? mapService(row) : null;
 }
+
+export async function insertServiceRecord(
+  input: {
+    organizationId: string;
+    name: string;
+    description: string;
+    priceCents: number;
+    durationMinutes: number;
+    active: boolean;
+  },
+  executor: DbExecutor = db,
+): Promise<ServiceDTO> {
+  const [row] = await executor
+    .insert(servicos)
+    .values({
+      estabelecimentoId: input.organizationId,
+      nome: input.name,
+      descricao: input.description,
+      precoCentavos: input.priceCents,
+      duracaoMinutos: input.durationMinutes,
+      ativo: input.active,
+    })
+    .returning();
+
+  if (!row) {
+    throw new Error("Failed to insert service.");
+  }
+
+  return mapService(row);
+}
+
+export async function updateServiceRecord(
+  organizationId: string,
+  serviceId: string,
+  patch: Partial<{
+    nome: string;
+    descricao: string;
+    precoCentavos: number;
+    duracaoMinutos: number;
+    ativo: boolean;
+  }>,
+  executor: DbExecutor = db,
+): Promise<ServiceDTO | null> {
+  const [row] = await executor
+    .update(servicos)
+    .set({
+      ...patch,
+      atualizadoEm: new Date(),
+    })
+    .where(and(eq(servicos.estabelecimentoId, organizationId), eq(servicos.id, serviceId)))
+    .returning();
+
+  return row ? mapService(row) : null;
+}

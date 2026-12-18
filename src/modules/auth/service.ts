@@ -32,7 +32,7 @@ export class StaffForbiddenError extends Error {
 
 /**
  * Resolves the authenticated Better Auth staff session along with organization memberships
- * from vinculos_estabelecimento, or returns null when no active session exists.
+ * from Better Auth `member` + `organization`, or returns null when no active session exists.
  */
 export async function getStaffSessionContext(
   requestHeaders: Headers,
@@ -43,6 +43,8 @@ export async function getStaffSessionContext(
   }
 
   const memberships = await findStaffMembershipsByUserId(sessionData.user.id);
+  const activeOrganizationId =
+    (sessionData.session as { activeOrganizationId?: string | null }).activeOrganizationId ?? null;
 
   return {
     user: {
@@ -53,6 +55,7 @@ export async function getStaffSessionContext(
     session: {
       id: sessionData.session.id,
       expiresAt: new Date(sessionData.session.expiresAt),
+      activeOrganizationId,
     },
     memberships,
   };
@@ -92,7 +95,11 @@ export async function requireStaffOrganizationAccess(
     };
   }
 
-  const primaryOrganization = context.memberships[0];
+  const activeOrgMatch = context.session.activeOrganizationId
+    ? context.memberships.find((m) => m.authOrganizationId === context.session.activeOrganizationId)
+    : undefined;
+
+  const primaryOrganization = activeOrgMatch ?? context.memberships[0];
   if (!primaryOrganization) {
     throw new StaffForbiddenError("No organization membership found for the authenticated user.");
   }

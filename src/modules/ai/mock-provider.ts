@@ -356,6 +356,95 @@ export async function runMockReceptionistTurn(params: {
     timezone: organization.timezone,
   });
 
+  const normalized = normalizeSearchText(message);
+
+  // 0a) Human handoff request
+  if (
+    /\b(falar com humano|atendente humano|atendente real|falar com pessoa|falar com alguem|transferir|reclamacao|reclamar)\b/.test(
+      normalized,
+    )
+  ) {
+    await resolveToolResult(
+      tools.transferToHuman.execute(
+        { reason: "Solicitação direta de atendimento humano pela cliente." },
+        toolExecOptions(),
+      ),
+    );
+    return {
+      reply:
+        "Claro! Já transferi seu atendimento para nossa equipe humana. Em breve uma pessoa da equipe responderá por aqui.",
+    };
+  }
+
+  // 0b) Knowledge base / FAQ / policy / care questions
+  if (
+    /\b(politica|cancelamento|cuidados|pre atendimento|pos atendimento|pagamento|pix|cartao|estacionamento|chegar|atraso|hidratante|oleoso|regras)\b/.test(
+      normalized,
+    ) &&
+    !intent.date &&
+    !intent.requestsAvailability
+  ) {
+    const rag = await resolveToolResult(
+      tools.searchKnowledgeBase.execute({ query: message, limit: 3 }, toolExecOptions()),
+    );
+    if (rag.hits.length > 0) {
+      const top = rag.hits[0]!;
+      return {
+        reply: `Sobre "${top.title}": ${top.content}`,
+      };
+    }
+    return {
+      reply:
+        "Não encontrei uma orientação específica sobre isso na nossa base de conhecimento. Posso transferir você para nossa equipe humana ou ajudar com agendamentos?",
+    };
+  }
+
+  // 0c) Appointments / cancel / reschedule inquiry
+  if (
+    /\b(minhas reservas|meus agendamentos|cancelar|remarcar|reagendar|desmarcar)\b/.test(normalized)
+  ) {
+    const appts = await resolveToolResult(
+      tools.listMyAppointments.execute({ status: "confirmed" }, toolExecOptions()),
+    );
+    if (appts.appointments.length === 0) {
+      return {
+        reply:
+          "Não encontrei nenhuma reserva confirmada nesta conversa. Se quiser fazer um novo agendamento, me diga qual serviço e dia prefere.",
+      };
+    }
+    const listText = appts.appointments
+      .map(
+        (a) =>
+          `• ${a.serviceName} com ${a.professionalName} em ${a.localDate} às ${a.localTime} (${a.priceFormatted})`,
+      )
+      .join("\n");
+    return {
+      reply: `Encontrei sua(s) reserva(s) confirmada(s):\n${listText}\n\nPara cancelar ou remarcar com segurança, utilize os botões "Cancelar" ou "Remarcar" no card da reserva abaixo.`,
+    };
+  }
+
+  // 0d) Service details inquiry when a service is mentioned without date/period
+  if (
+    intent.matchedService &&
+    /\b(detalhes|como funciona|inclui|o que vem|duracao|quanto tempo|sobre)\b/.test(normalized) &&
+    !intent.date &&
+    !intent.period &&
+    !intent.requestsAvailability
+  ) {
+    const details = await resolveToolResult(
+      tools.getServiceDetails.execute({ serviceId: intent.matchedService.id }, toolExecOptions()),
+    );
+    if (details.found && details.service) {
+      const profs =
+        details.professionals.length > 0
+          ? ` Profissionais habilitadas: ${details.professionals.map((p) => p.name).join(", ")}.`
+          : "";
+      return {
+        reply: `${details.service.name}: ${details.service.description} Valor: ${details.service.priceFormatted}, duração de ${details.service.durationFormatted}.${profs}`,
+      };
+    }
+  }
+
   // 1) Explicit guard against ambiguous / textual confirmation attempts.
   if (intent.confirmationAttempt) {
     if (activeOffers.length === 0) {

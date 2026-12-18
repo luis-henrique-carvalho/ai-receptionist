@@ -10,49 +10,49 @@ O escopo comportamental do MVP está em [PRD.md](PRD.md) e a linguagem do domín
 
 ### Aplicação e infraestrutura
 
-| Tecnologia | Responsabilidade | Estado na base |
-| --- | --- | --- |
-| TypeScript | Linguagem principal (modo estrito) | Instalado |
-| Next.js App Router | Frontend, layouts e backend (Route Handlers / webhooks) | Instalado |
-| React | Interfaces | Instalado |
-| Tailwind CSS | Estilização | Instalado |
-| shadcn/ui | Componentes de interface | Instalado |
-| React Hook Form | Formulários | Instalado (com `@hookform/resolvers`) |
-| Zod | Validação de fronteiras, contratos HTTP e ferramentas | Instalado |
-| PostgreSQL | Banco de dados principal | Instalado |
-| Drizzle ORM | Persistência e migrations SQL customizadas | Instalado |
-| Better Auth | Autenticação e organizações (multitenancy) | Instalado (auth base) / Plugin `organization` sob demanda |
-| Inngest | Eventos e execução durável assíncrona | Instalado (cliente, eventos e `/api/inngest`) |
-| Docker Compose | Desenvolvimento local (PostgreSQL) | Instalado |
-| Vitest | Testes unitários e de integração | Instalado |
-| Playwright | Testes end-to-end | Instalado (`playwright.config.ts` e smoke E2E) |
+| Tecnologia         | Responsabilidade                                        | Estado na base                                            |
+| ------------------ | ------------------------------------------------------- | --------------------------------------------------------- |
+| TypeScript         | Linguagem principal (modo estrito)                      | Instalado                                                 |
+| Next.js App Router | Frontend, layouts e backend (Route Handlers / webhooks) | Instalado                                                 |
+| React              | Interfaces                                              | Instalado                                                 |
+| Tailwind CSS       | Estilização                                             | Instalado                                                 |
+| shadcn/ui          | Componentes de interface                                | Instalado                                                 |
+| React Hook Form    | Formulários                                             | Instalado (com `@hookform/resolvers`)                     |
+| Zod                | Validação de fronteiras, contratos HTTP e ferramentas   | Instalado                                                 |
+| PostgreSQL         | Banco de dados principal                                | Instalado                                                 |
+| Drizzle ORM        | Persistência e migrations SQL customizadas              | Instalado                                                 |
+| Better Auth        | Autenticação e organizações (multitenancy)              | Instalado (auth base) / Plugin `organization` sob demanda |
+| Inngest            | Eventos e execução durável assíncrona                   | Instalado (cliente, eventos e `/api/inngest`)             |
+| Docker Compose     | Desenvolvimento local (PostgreSQL)                      | Instalado                                                 |
+| Vitest             | Testes unitários e de integração                        | Instalado                                                 |
+| Playwright         | Testes end-to-end                                       | Instalado (`playwright.config.ts` e smoke E2E)            |
 
 ### Inteligência artificial
 
-| Tecnologia | Responsabilidade | Estado na base |
-| --- | --- | --- |
-| Vercel AI SDK | Integração com LLMs, Structured Outputs e ferramentas | Instalado |
-| OpenAI GPT-5.4 mini | Modelo inicial para experimentação (`@ai-sdk/openai`; `@ai-sdk/google` também disponível para comparação em evals) | Configurável por env |
-| Zod | Contratos de Structured Outputs e argumentos de ferramentas | Instalado |
-| pgvector | Armazenamento e busca de embeddings no PostgreSQL | Instalado (`pgvector/pgvector:pg17` e extensão `vector`) |
-| Langfuse | Observabilidade e avaliações de IA | Instalado (`@langfuse/tracing`, `@langfuse/otel`, opcional via env) |
-| OpenTelemetry | Rastreamento distribuído de execução | Instalado (`src/instrumentation.ts` + `@opentelemetry/sdk-node`) |
+| Tecnologia          | Responsabilidade                                                                                                   | Estado na base                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Vercel AI SDK       | Integração com LLMs, Structured Outputs e ferramentas                                                              | Instalado                                                           |
+| OpenAI GPT-5.4 mini | Modelo inicial para experimentação (`@ai-sdk/openai`; `@ai-sdk/google` também disponível para comparação em evals) | Configurável por env                                                |
+| Zod                 | Contratos de Structured Outputs e argumentos de ferramentas                                                        | Instalado                                                           |
+| pgvector            | Armazenamento e busca de embeddings no PostgreSQL                                                                  | Instalado (`pgvector/pgvector:pg17` e extensão `vector`)            |
+| Langfuse            | Observabilidade e avaliações de IA                                                                                 | Instalado (`@langfuse/tracing`, `@langfuse/otel`, opcional via env) |
+| OpenTelemetry       | Rastreamento distribuído de execução                                                                               | Instalado (`src/instrumentation.ts` + `@opentelemetry/sdk-node`)    |
 
 ### Integrações externas
 
-| Tecnologia | Responsabilidade | Estado na base |
-| --- | --- | --- |
-| WhatsApp Cloud API | Canal de atendimento | Sob demanda |
-| Resend | E-mails transacionais | Sob demanda |
-| Amazon S3 | Armazenamento de arquivos | Sob demanda |
-| Stripe ou Asaas | Assinaturas e pagamentos futuros | Sob demanda |
+| Tecnologia         | Responsabilidade                 | Estado na base |
+| ------------------ | -------------------------------- | -------------- |
+| WhatsApp Cloud API | Canal de atendimento             | Sob demanda    |
+| Resend             | E-mails transacionais            | Sob demanda    |
+| Amazon S3          | Armazenamento de arquivos        | Sob demanda    |
+| Stripe ou Asaas    | Assinaturas e pagamentos futuros | Sob demanda    |
 
 ### Por que essas escolhas?
 
 - **Next.js Full Stack:** Permite implementar interfaces, endpoints HTTP e webhooks em Route Handlers com uma única aplicação implantável durante o MVP e a evolução inicial. A lógica de negócio permanece isolada em módulos TypeScript independentes do framework, facilitando testes e eventual extração de backend.
 - **Drizzle ORM:** Oferece proximidade com SQL e suporte direto a migrations customizadas para explorar recursos avançados do PostgreSQL: transações, controle de concorrência, índices vetoriais (`pgvector`), restrições de sobreposição de horários (`EXCLUDE USING gist`) e isolamento multitenant.
-- **Vercel AI SDK:** Unifica geração estruturada (`Structured Outputs`) e chamadas de ferramentas (`Function Calling`) com schemas Zod. O GPT-5.4 mini é o ponto de partida para experimentação; a escolha definitiva de modelo depende dos *evals* de qualidade, custo e latência no conjunto de avaliação.
-- **Inngest:** Viabiliza execução assíncrona durável (persiste resultados de etapas concluídas e retoma após falhas) integrada ao Next.js, cobrindo processamento de mensagens recebidas, agrupamento de mensagens consecutivas (*debouncing*), etapas de IA, lembretes de agendamento, retentativas e ingestão de documentos/embeddings.
+- **Vercel AI SDK:** Unifica geração estruturada (`Structured Outputs`) e chamadas de ferramentas (`Function Calling`) com schemas Zod. O GPT-5.4 mini é o ponto de partida para experimentação; a escolha definitiva de modelo depende dos _evals_ de qualidade, custo e latência no conjunto de avaliação.
+- **Inngest:** Viabiliza execução assíncrona durável (persiste resultados de etapas concluídas e retoma após falhas) integrada ao Next.js, cobrindo processamento de mensagens recebidas, agrupamento de mensagens consecutivas (_debouncing_), etapas de IA, lembretes de agendamento, retentativas e ingestão de documentos/embeddings.
 
 ---
 
@@ -148,32 +148,32 @@ Quando uma mudança de preferência é aceita pelo backend, as ofertas incompat�
 
 Cada ferramenta possui contrato Zod de entrada, validação, autorização escopada ao tenant resolvido pelo servidor e tratamento explícito de erros (ausência de opções, oferta inválida, conflito ou falha temporária).
 
-| Ferramenta (alvo) | Responsabilidade | Fase |
-| --- | --- | --- |
-| `listServices` (`consultar_catalogo`) | Consultar serviços disponíveis, preços e durações | MVP |
-| `getServiceDetails` | Consultar detalhes, preço e duração de um serviço específico | MVP / Evolução |
-| `listProfessionals` | Consultar profissionais habilitadas | MVP / Evolução |
-| `checkAvailability` (`buscar_ofertas_de_horario`) | Validar filtros, consultar disponibilidade real e registrar ofertas | MVP |
-| `createAppointment` | Criar agendamento confirmado após aceitação verificável | Evolução (no chat local do MVP, confirmação usa ação explícita) |
-| `cancelAppointment` | Cancelar um agendamento autorizado | Evolução |
-| `rescheduleAppointment` | Remarcar um atendimento | Evolução |
-| `searchKnowledgeBase` | Consultar documentos e políticas do estabelecimento via RAG | Evolução |
-| `transferToHuman` | Transferir a conversa para atendimento humano | Evolução |
+| Ferramenta (alvo)                                 | Responsabilidade                                                    | Fase                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `listServices` (`consultar_catalogo`)             | Consultar serviços disponíveis, preços e durações                   | MVP                                                             |
+| `getServiceDetails`                               | Consultar detalhes, preço e duração de um serviço específico        | MVP / Evolução                                                  |
+| `listProfessionals`                               | Consultar profissionais habilitadas                                 | MVP / Evolução                                                  |
+| `checkAvailability` (`buscar_ofertas_de_horario`) | Validar filtros, consultar disponibilidade real e registrar ofertas | MVP                                                             |
+| `createAppointment`                               | Criar agendamento confirmado após aceitação verificável             | Evolução (no chat local do MVP, confirmação usa ação explícita) |
+| `cancelAppointment`                               | Cancelar um agendamento autorizado                                  | Evolução                                                        |
+| `rescheduleAppointment`                           | Remarcar um atendimento                                             | Evolução                                                        |
+| `searchKnowledgeBase`                             | Consultar documentos e políticas do estabelecimento via RAG         | Evolução                                                        |
+| `transferToHuman`                                 | Transferir a conversa para atendimento humano                       | Evolução                                                        |
 
 > **Regra invariante:** Um texto produzido pela LLM jamais concede autorização de escrita por si só. No MVP do chat local, a confirmação parte de uma ação explícita associada ao identificador da oferta e à sessão da conversa; em canais textuais como WhatsApp, qualquer gravação exige validação estrita de aceitação inequívoca de uma oferta válida no backend.
 
 ### Onde utilizaremos RAG?
 
-| Informação | Fonte oficial |
-| --- | --- |
-| Preço de serviço (ex.: manicure) | PostgreSQL |
-| Horários disponíveis | PostgreSQL |
-| Duração de um serviço | PostgreSQL |
-| Profissionais disponíveis | PostgreSQL |
-| Política de cancelamento | RAG ou configuração estruturada |
-| Orientações sobre procedimentos | RAG |
-| Perguntas frequentes (FAQs) | RAG |
-| Histórico recente da conversa | Context Engineering |
+| Informação                       | Fonte oficial                   |
+| -------------------------------- | ------------------------------- |
+| Preço de serviço (ex.: manicure) | PostgreSQL                      |
+| Horários disponíveis             | PostgreSQL                      |
+| Duração de um serviço            | PostgreSQL                      |
+| Profissionais disponíveis        | PostgreSQL                      |
+| Política de cancelamento         | RAG ou configuração estruturada |
+| Orientações sobre procedimentos  | RAG                             |
+| Perguntas frequentes (FAQs)      | RAG                             |
+| Histórico recente da conversa    | Context Engineering             |
 
 Informações operacionais mutáveis (preços, durações, profissionais e agenda) são consultadas diretamente no PostgreSQL por ferramentas determinísticas, nunca via embeddings.
 
@@ -184,7 +184,7 @@ Existem duas abordagens para conduzir a orquestração do atendimento:
 - **A — AI Workflow:** O código da aplicação define previamente as etapas e transições de estado; a LLM atua em passos delimitados (extração de preferências com Structured Output, classificação de intenção, formulação da resposta).
 - **B — AI Agent:** A LLM recebe o conjunto de ferramentas e decide dinamicamente quais chamar e em qual ordem para atingir o objetivo, sob limites de passos, tempo e permissões impostos pela aplicação.
 
-**Diretriz inicial:** Começar com fluxo controlado (workflow / loop limitado de ferramentas com validação determinística de estado e oferta) e evoluir para agente autônomo com ferramentas completas à medida que os *evals* mostrarem ganho líquido em conversas não lineares (ex.: cliente que solicita horário, consulta preços, troca de serviço e pede outra profissional no mesmo atendimento), comparando taxa de conclusão, erros de ferramenta, latência e custo por conversa.
+**Diretriz inicial:** Começar com fluxo controlado (workflow / loop limitado de ferramentas com validação determinística de estado e oferta) e evoluir para agente autônomo com ferramentas completas à medida que os _evals_ mostrarem ganho líquido em conversas não lineares (ex.: cliente que solicita horário, consulta preços, troca de serviço e pede outra profissional no mesmo atendimento), comparando taxa de conclusão, erros de ferramenta, latência e custo por conversa.
 
 ---
 
@@ -217,14 +217,14 @@ sequenceDiagram
   I->>W: Enviar mensagem
 ```
 
-| Componente | Responsabilidade |
-| --- | --- |
-| Next.js | Receber requisições/webhooks e disponibilizar interfaces |
-| Inngest | Coordenar execução durável, agrupamento de mensagens, retentativas e recuperação de falhas |
-| AI SDK | Interagir com os modelos (Structured Outputs e Tool Calling) |
-| Módulos de negócio | Aplicar regras de domínio e executar operações |
-| PostgreSQL | Garantir persistência, unicidade e integridade concorrente |
-| Langfuse | Permitir observabilidade e análise do comportamento da IA |
+| Componente         | Responsabilidade                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------ |
+| Next.js            | Receber requisições/webhooks e disponibilizar interfaces                                   |
+| Inngest            | Coordenar execução durável, agrupamento de mensagens, retentativas e recuperação de falhas |
+| AI SDK             | Interagir com os modelos (Structured Outputs e Tool Calling)                               |
+| Módulos de negócio | Aplicar regras de domínio e executar operações                                             |
+| PostgreSQL         | Garantir persistência, unicidade e integridade concorrente                                 |
+| Langfuse           | Permitir observabilidade e análise do comportamento da IA                                  |
 
 Na integração assíncrona real, utiliza-se o padrão **Transactional Outbox** para evitar perda de eventos entre a persistência da mensagem/agendamento no PostgreSQL e a publicação do evento no Inngest.
 
@@ -272,10 +272,10 @@ erDiagram
 
 Considere uma manicure com horário livre às 14h e duas clientes tentando reservar simultaneamente:
 
-| Cliente | Canal | Horário solicitado |
-| --- | --- | --- |
-| Maria | WhatsApp | 14h às 16h |
-| Ana | Página pública | 15h às 17h |
+| Cliente | Canal          | Horário solicitado |
+| ------- | -------------- | ------------------ |
+| Maria   | WhatsApp       | 14h às 16h         |
+| Ana     | Página pública | 15h às 17h         |
 
 Ambas as consultas de disponibilidade podem ler a agenda livre antes de qualquer gravação. A garantia contra reserva dupla não pode depender apenas de leitura prévia na aplicação.
 
@@ -293,24 +293,24 @@ Ambas as consultas de disponibilidade podem ler a agenda livre antes de qualquer
 
 Estrutura modular alvo para organizar a evolução do monólito em `ai-receptionist/`:
 
-| Diretório | Responsabilidade |
-| --- | --- |
-| `src/app/` | Páginas, layouts, Route Handlers e webhooks |
-| `src/components/ui/` | Componentes de interface compartilhados (shadcn/ui) |
-| `src/modules/auth/` | Autenticação e resolução de sessão |
-| `src/modules/organizations/` | Multitenancy e configurações do estabelecimento |
-| `src/modules/customers/` | Clientes |
-| `src/modules/professionals/` | Profissionais e disponibilidades |
-| `src/modules/services/` | Catálogo de serviços e preços |
-| `src/modules/scheduling/` | Motor de agendamento, ofertas, confirmação transacional e conflitos |
-| `src/modules/conversations/` | Conversas, mensagens, preferências e versionamento |
-| `src/modules/ai/` | Context Builder, prompts, Structured Outputs e ferramentas |
-| `src/modules/knowledge/` | Ingestão de documentos, chunking, embeddings e RAG |
-| `src/infrastructure/` | Banco (`src/db/`), adaptadores externos (WhatsApp, Resend, S3, pagamentos) e observabilidade |
-| `src/inngest/` | Cliente Inngest, definições de eventos e funções duráveis |
-| `evals/` | Datasets fictícios e avaliações repetíveis de IA |
-| `tests/` | Testes unitários, de integração com PostgreSQL e E2E |
-| `docs/` | Arquitetura, PRD, decisões e aprendizados |
+| Diretório                    | Responsabilidade                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------------- |
+| `src/app/`                   | Páginas, layouts, Route Handlers e webhooks                                                  |
+| `src/components/ui/`         | Componentes de interface compartilhados (shadcn/ui)                                          |
+| `src/modules/auth/`          | Autenticação e resolução de sessão                                                           |
+| `src/modules/organizations/` | Multitenancy e configurações do estabelecimento                                              |
+| `src/modules/customers/`     | Clientes                                                                                     |
+| `src/modules/professionals/` | Profissionais e disponibilidades                                                             |
+| `src/modules/services/`      | Catálogo de serviços e preços                                                                |
+| `src/modules/scheduling/`    | Motor de agendamento, ofertas, confirmação transacional e conflitos                          |
+| `src/modules/conversations/` | Conversas, mensagens, preferências e versionamento                                           |
+| `src/modules/ai/`            | Context Builder, prompts, Structured Outputs e ferramentas                                   |
+| `src/modules/knowledge/`     | Ingestão de documentos, chunking, embeddings e RAG                                           |
+| `src/infrastructure/`        | Banco (`src/db/`), adaptadores externos (WhatsApp, Resend, S3, pagamentos) e observabilidade |
+| `src/inngest/`               | Cliente Inngest, definições de eventos e funções duráveis                                    |
+| `evals/`                     | Datasets fictícios e avaliações repetíveis de IA                                             |
+| `tests/`                     | Testes unitários, de integração com PostgreSQL e E2E                                         |
+| `docs/`                      | Arquitetura, PRD, decisões e aprendizados                                                    |
 
 > Na base configurada, `src/db/`, `src/lib/` e `src/app/` convivem com os diretórios estruturais em `src/modules/`, `src/infrastructure/` (incluindo ponte para `@/db` e observabilidade), `src/inngest/`, `evals/` e `tests/{unit,integration,e2e}/`, prontos para receber as entregas incrementais.
 
@@ -340,15 +340,15 @@ Regras de isolamento dentro de `src/modules/`:
 
 Complexidade operacional só entra quando houver limitação mensurada ou necessidade concreta de produto:
 
-| Tecnologia | Quando considerar |
-| --- | --- |
-| Redis | Necessidade comprovada de cache, rate limiting ou coordenação distribuída |
-| LangGraph | Fluxos de agentes com estados cíclicos e ramificações complexas que ultrapassem o controle simples |
-| MCP | Necessidade de expor ferramentas do sistema para clientes externos de IA |
-| Microsserviços | Necessidade de implantação, escala ou times independentes por domínio |
-| Kubernetes | Escala operacional que justifique a complexidade de orquestração |
-| Banco vetorial dedicado | Limitações mensuradas de latência, recall ou volume no `pgvector` |
-| Multiagentes | Tarefas distintas que comprovadamente se beneficiem de agentes especializados |
+| Tecnologia              | Quando considerar                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| Redis                   | Necessidade comprovada de cache, rate limiting ou coordenação distribuída                          |
+| LangGraph               | Fluxos de agentes com estados cíclicos e ramificações complexas que ultrapassem o controle simples |
+| MCP                     | Necessidade de expor ferramentas do sistema para clientes externos de IA                           |
+| Microsserviços          | Necessidade de implantação, escala ou times independentes por domínio                              |
+| Kubernetes              | Escala operacional que justifique a complexidade de orquestração                                   |
+| Banco vetorial dedicado | Limitações mensuradas de latência, recall ou volume no `pgvector`                                  |
+| Multiagentes            | Tarefas distintas que comprovadamente se beneficiem de agentes especializados                      |
 
 ---
 
@@ -370,12 +370,12 @@ Complexidade operacional só entra quando houver limitação mensurada ou necess
 
 ### Decisões a validar com evidências
 
-| Decisão | Trade-off | Evidência que muda a escolha |
-| --- | --- | --- |
-| AI Workflow / loop controlado antes de AI Agent autônomo | Maior previsibilidade e testabilidade inicial vs. menor flexibilidade em conversas não lineares | Comparação em *evals* de taxa de conclusão, erros de ferramenta, latência e custo em mudanças de preferência |
-| Confirmação explícita no chat local vs. confirmação textual | Seleção inequívoca e segura vs. um clique adicional | Taxa de abandono no chat e confiabilidade de confirmação textual verificável em canais como WhatsApp |
-| Exclusão de sobreposição via `EXCLUDE USING gist` no PostgreSQL | Garantia atômica independente do caminho de escrita vs. dependência de `btree_gist` | Compatibilidade do Postgres de produção e resultados dos testes de concorrência |
-| Modelo inicial (GPT-5.4 mini) | Equilíbrio inicial para Structured Outputs e Tool Calling | Comparação no mesmo conjunto de *evals* contra alternativas (ex.: modelos Gemini / OpenAI) |
+| Decisão                                                         | Trade-off                                                                                       | Evidência que muda a escolha                                                                                 |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| AI Workflow / loop controlado antes de AI Agent autônomo        | Maior previsibilidade e testabilidade inicial vs. menor flexibilidade em conversas não lineares | Comparação em _evals_ de taxa de conclusão, erros de ferramenta, latência e custo em mudanças de preferência |
+| Confirmação explícita no chat local vs. confirmação textual     | Seleção inequívoca e segura vs. um clique adicional                                             | Taxa de abandono no chat e confiabilidade de confirmação textual verificável em canais como WhatsApp         |
+| Exclusão de sobreposição via `EXCLUDE USING gist` no PostgreSQL | Garantia atômica independente do caminho de escrita vs. dependência de `btree_gist`             | Compatibilidade do Postgres de produção e resultados dos testes de concorrência                              |
+| Modelo inicial (GPT-5.4 mini)                                   | Equilíbrio inicial para Structured Outputs e Tool Calling                                       | Comparação no mesmo conjunto de _evals_ contra alternativas (ex.: modelos Gemini / OpenAI)                   |
 
 ### Referências técnicas
 

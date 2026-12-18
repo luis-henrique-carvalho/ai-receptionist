@@ -18,6 +18,23 @@ import type {
   AppointmentStatus,
 } from "@/modules/scheduling/schemas";
 import { formatDurationMinutes, formatPriceCents } from "@/modules/services/rules";
+import { CustomersCrmPanel } from "@/modules/customers/components/customers-crm-panel";
+import { KnowledgeManager } from "@/modules/knowledge/components/knowledge-manager";
+import { AIConfigPanel } from "./ai-config-panel";
+import { CatalogManager } from "./catalog-manager";
+import { ProfessionalsManager } from "./professionals-manager";
+
+type AgendaTab =
+  "appointments" | "customers" | "services" | "professionals" | "knowledge" | "ai-config";
+
+const AGENDA_TABS: Array<{ id: AgendaTab; label: string }> = [
+  { id: "appointments", label: "Reservas" },
+  { id: "customers", label: "Clientes (CRM 360°)" },
+  { id: "services", label: "Serviços" },
+  { id: "professionals", label: "Profissionais" },
+  { id: "knowledge", label: "Conhecimento (RAG)" },
+  { id: "ai-config", label: "Config. IA" },
+];
 
 type AgendaDashboardProps = {
   initialData: AgendaResponseDTO;
@@ -52,9 +69,13 @@ function formatLocalAppointmentInterval(
 function AppointmentCard({
   appointment,
   timezone,
+  cancelling,
+  onCancel,
 }: {
   appointment: AgendaAppointmentDTO;
   timezone: string;
+  cancelling: boolean;
+  onCancel: (appointmentId: string) => void;
 }) {
   const { dateLabel, timeRangeLabel } = formatLocalAppointmentInterval(
     appointment.startsAt,
@@ -73,7 +94,20 @@ function AppointmentCard({
               Profissional: {appointment.professionalName}
             </CardDescription>
           </div>
-          <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+            {appointment.status === "confirmed" ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="destructive"
+                disabled={cancelling}
+                onClick={() => onCancel(appointment.id)}
+              >
+                Cancelar
+              </Button>
+            ) : null}
+          </div>
         </div>
       </CardHeader>
 
@@ -113,10 +147,12 @@ function AppointmentCard({
 export function AgendaDashboard({ initialData }: AgendaDashboardProps) {
   const router = useRouter();
   const [agenda, setAgenda] = useState<AgendaResponseDTO>(initialData);
+  const [activeTab, setActiveTab] = useState<AgendaTab>("appointments");
   const [selectedProfessionalId, setSelectedProfessionalId] = useState<string>("");
   const [selectedStatus, setSelectedStatus] = useState<AppointmentStatus>("confirmed");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -187,6 +223,33 @@ export function AgendaDashboard({ initialData }: AgendaDashboardProps) {
       status: selectedStatus,
       date,
     });
+  }
+
+  async function handleStaffCancel(appointmentId: string) {
+    if (isCancelling) return;
+    setIsCancelling(true);
+    setErrorMessage(null);
+    try {
+      const response = await fetch(`/api/staff/appointments/${appointmentId}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ organizationSlug: agenda.organization.slug }),
+      });
+      if (!response.ok) {
+        const data = (await response.json()) as { message?: string };
+        setErrorMessage(data.message || "Erro ao cancelar reserva.");
+        return;
+      }
+      await fetchFilteredAgenda({
+        professionalId: selectedProfessionalId,
+        status: selectedStatus,
+        date: selectedDate,
+      });
+    } catch {
+      setErrorMessage("Falha de conexão ao cancelar reserva.");
+    } finally {
+      setIsCancelling(false);
+    }
   }
 
   async function handleSignOut() {
@@ -268,100 +331,130 @@ export function AgendaDashboard({ initialData }: AgendaDashboardProps) {
         </Alert>
       ) : null}
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Filtros da agenda</CardTitle>
-          <CardDescription>
-            Consulte as reservas registradas na agenda oficial por profissional, status ou data.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="filter-professional">Profissional</Label>
-            <select
-              id="filter-professional"
-              value={selectedProfessionalId}
-              disabled={isLoading}
-              onChange={(event) => handleProfessionalChange(event.target.value)}
-              className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-            >
-              <option value="">Todas as profissionais</option>
-              {agenda.professionals.map((professional) => (
-                <option key={professional.id} value={professional.id}>
-                  {professional.name}
-                </option>
-              ))}
-            </select>
-          </div>
+      <nav aria-label="Seções da gestão" className="flex flex-wrap gap-2 border-b pb-3">
+        {AGENDA_TABS.map((tab) => (
+          <Button
+            key={tab.id}
+            type="button"
+            size="sm"
+            variant={activeTab === tab.id ? "default" : "outline"}
+            onClick={() => setActiveTab(tab.id)}
+          >
+            {tab.label}
+          </Button>
+        ))}
+      </nav>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="filter-status">Status</Label>
-            <select
-              id="filter-status"
-              value={selectedStatus}
-              disabled={isLoading}
-              onChange={(event) => handleStatusChange(event.target.value as AppointmentStatus)}
-              className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
-            >
-              <option value="confirmed">Confirmadas</option>
-              <option value="cancelled">Canceladas</option>
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="filter-date">Data (opcional)</Label>
-            <div className="flex gap-2">
-              <Input
-                id="filter-date"
-                type="date"
-                value={selectedDate}
-                disabled={isLoading}
-                onChange={(event) => handleDateChange(event.target.value)}
-              />
-              {selectedDate ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={isLoading}
-                  onClick={() => handleDateChange("")}
-                >
-                  Limpar
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <section aria-labelledby="appointments-heading" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="appointments-heading" className="text-lg font-semibold">
-            Reservas ({agenda.appointments.length})
-          </h2>
-          {isLoading ? (
-            <span className="text-xs text-muted-foreground">Carregando reservas...</span>
-          ) : null}
-        </div>
-
-        {agenda.appointments.length === 0 ? (
+      {activeTab === "customers" ? (
+        <CustomersCrmPanel organizationSlug={agenda.organization.slug} />
+      ) : activeTab === "services" ? (
+        <CatalogManager organizationSlug={agenda.organization.slug} />
+      ) : activeTab === "professionals" ? (
+        <ProfessionalsManager organizationSlug={agenda.organization.slug} />
+      ) : activeTab === "knowledge" ? (
+        <KnowledgeManager organizationSlug={agenda.organization.slug} />
+      ) : activeTab === "ai-config" ? (
+        <AIConfigPanel organizationSlug={agenda.organization.slug} />
+      ) : (
+        <>
           <Card>
-            <CardContent className="py-8 text-center text-sm text-muted-foreground">
-              Nenhuma reserva encontrada para os filtros selecionados.
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Filtros da agenda</CardTitle>
+              <CardDescription>
+                Consulte as reservas registradas na agenda oficial por profissional, status ou data.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="filter-professional">Profissional</Label>
+                <select
+                  id="filter-professional"
+                  value={selectedProfessionalId}
+                  disabled={isLoading}
+                  onChange={(event) => handleProfessionalChange(event.target.value)}
+                  className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+                >
+                  <option value="">Todas as profissionais</option>
+                  {agenda.professionals.map((professional) => (
+                    <option key={professional.id} value={professional.id}>
+                      {professional.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="filter-status">Status</Label>
+                <select
+                  id="filter-status"
+                  value={selectedStatus}
+                  disabled={isLoading}
+                  onChange={(event) => handleStatusChange(event.target.value as AppointmentStatus)}
+                  className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+                >
+                  <option value="confirmed">Confirmadas</option>
+                  <option value="cancelled">Canceladas</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="filter-date">Data (opcional)</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="filter-date"
+                    type="date"
+                    value={selectedDate}
+                    disabled={isLoading}
+                    onChange={(event) => handleDateChange(event.target.value)}
+                  />
+                  {selectedDate ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={isLoading}
+                      onClick={() => handleDateChange("")}
+                    >
+                      Limpar
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
             </CardContent>
           </Card>
-        ) : (
-          <div className="space-y-3">
-            {agenda.appointments.map((appointment) => (
-              <AppointmentCard
-                key={appointment.id}
-                appointment={appointment}
-                timezone={agenda.organization.timezone}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+
+          <section aria-labelledby="appointments-heading" className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="appointments-heading" className="text-lg font-semibold">
+                Reservas ({agenda.appointments.length})
+              </h2>
+              {isLoading ? (
+                <span className="text-xs text-muted-foreground">Carregando reservas...</span>
+              ) : null}
+            </div>
+
+            {agenda.appointments.length === 0 ? (
+              <Card>
+                <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                  Nenhuma reserva encontrada para os filtros selecionados.
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {agenda.appointments.map((appointment) => (
+                  <AppointmentCard
+                    key={appointment.id}
+                    appointment={appointment}
+                    timezone={agenda.organization.timezone}
+                    cancelling={isCancelling}
+                    onCancel={(id) => void handleStaffCancel(id)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </main>
   );
 }

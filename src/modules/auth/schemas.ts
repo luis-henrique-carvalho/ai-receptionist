@@ -10,6 +10,7 @@ export type LoginFormValues = z.infer<typeof LoginFormSchema>;
 
 export const StaffMembershipDTOSchema = z.object({
   organizationId: z.string().uuid(),
+  authOrganizationId: z.string().nullable(),
   organizationSlug: z.string().min(1),
   organizationName: z.string().min(1),
   timezone: z.string().min(1),
@@ -31,6 +32,7 @@ export const StaffSessionContextDTOSchema = z.object({
   session: z.object({
     id: z.string().min(1),
     expiresAt: z.date(),
+    activeOrganizationId: z.string().nullable(),
   }),
   memberships: z.array(StaffMembershipDTOSchema),
 });

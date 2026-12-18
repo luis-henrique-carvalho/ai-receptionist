@@ -89,11 +89,38 @@ function mapConversation(row: typeof conversas.$inferSelect): ConversationDTO {
   return {
     id: row.id,
     organizationId: row.estabelecimentoId,
+    customerId: row.clienteId ?? null,
+    channel: row.canal,
+    attendanceStatus: row.statusAtendimento,
+    handoffReason: row.transbordoMotivo ?? null,
     preferences: fromDbPreferences(row.preferencias),
     version: row.versao,
     createdAt: row.criadaEm,
     updatedAt: row.atualizadaEm,
   };
+}
+
+export async function markConversationWaitingForHuman(
+  organizationId: string,
+  conversationId: string,
+  reason: string,
+  pauseHours: number,
+  executor: DbExecutor = db,
+): Promise<ConversationDTO | null> {
+  const pausedUntil = new Date(Date.now() + pauseHours * 3600_000);
+  const [row] = await executor
+    .update(conversas)
+    .set({
+      statusAtendimento: "aguardando_humano",
+      transbordoMotivo: reason,
+      transbordoEm: new Date(),
+      iaPausadaAte: pausedUntil,
+      atualizadaEm: new Date(),
+    })
+    .where(and(eq(conversas.estabelecimentoId, organizationId), eq(conversas.id, conversationId)))
+    .returning();
+
+  return row ? mapConversation(row) : null;
 }
 
 function mapMessage(row: typeof mensagens.$inferSelect): MessageDTO {
