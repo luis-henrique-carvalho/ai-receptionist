@@ -1,0 +1,68 @@
+schemaVersion: "0.2.0"
+name: ai-receptionist
+description: Desenvolve e verifica o SaaS de atendimento e agendamento.
+repositories: []
+workerDefaults:
+  harness:
+    type: antigravity
+    model: gpt-5.3-codex
+
+blueprint:
+  worker: foreman
+  start:
+    to: plan
+  stages:
+    plan:
+      worker: foreman
+      inputs: Demanda do Luís, README, AGENTS.md e estado atual do produto.
+      outputs: Escopo, critérios de aceite, plano de verificação e decisão técnica pendente, se houver.
+      prompt: |
+        Formule uma entrega de ponta a ponta. Confira o que já funciona.
+        Se uma decisão importante estiver em aberto, apresente a recomendação,
+        alternativas viáveis, trade-offs e uma forma de testar a hipótese.
+        Para iniciar o produto, use docs/milestone-01.md.
+      gates:
+        architecture_decision:
+          when: Há uma decisão relevante ainda em aberto sobre autonomia, regras de agendamento, persistência ou contratos entre módulos.
+          prompt: Apresente a decisão ao Luís junto dos trade-offs e dos critérios de aceite.
+          outputs: "'aprovar' com a direção escolhida ou 'revisar' com os ajustes desejados."
+      to:
+        - stage: plan
+          when: Luís respondeu 'revisar' ao gate architecture_decision.
+        - stage: implement
+          when: O escopo é executável e as decisões relevantes estão registradas ou foram aprovadas.
+        - stage: report
+          when: A demanda é apenas consultiva ou uma dependência concreta impede a implementação.
+    implement:
+      worker: implementer
+      inputs: Escopo, decisões, critérios de aceite e plano de verificação.
+      outputs: Referência acessível da mudança, instruções de demonstração, comandos de verificação, resultados e bloqueios.
+      prompt: |
+        Implemente a entrega de ponta a ponta. Rode as verificações aplicáveis.
+        Entregue a mudança exata para revisão. Se houver um PR autorizado, passe
+        sua URL, o commit verificado e a base da comparação. Em modo local,
+        passe o diretório de trabalho e identifique o diff verificado.
+      to:
+        - stage: review
+          when: Existe mudança acessível para revisão, com os resultados das verificações ou seus limites explícitos.
+        - stage: report
+          when: Um bloqueio impediu produzir uma mudança revisável.
+    review:
+      worker: reviewer
+      inputs: Critérios de aceite, referência exata da mudança e resultados das verificações.
+      outputs: Parecer, falhas reproduzíveis e critérios atendidos ou pendentes.
+      prompt: |
+        Abra o diff indicado. Confira os critérios de aceite e repita as
+        verificações críticas conforme o ambiente permitir. Compare o que
+        foi testado com o que a entrega promete. Se não conseguir acessar a
+        mudança, reporte que a revisão ficou pendente.
+      to: report
+    report:
+      worker: foreman
+      inputs: Demanda, decisões tomadas, resultados da implementação e parecer, quando disponíveis.
+      outputs: Resultado demonstrável, evidências e correções pendentes.
+      prompt: |
+        Apresente como demonstrar o fluxo e o que foi comprovado. Destaque
+        decisões que Luís pode defender em uma entrevista. Se a revisão apontou
+        bloqueios, descreva as correções antes de considerar a entrega concluída.
+      to: end
