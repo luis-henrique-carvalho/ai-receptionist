@@ -200,7 +200,7 @@ describe("ai/context-builder, tools & mock-provider", () => {
       referenceNow,
     });
 
-    const execOpts = { toolCallId: "test-call", messages: [] };
+    const execOpts = { toolCallId: "test-call", messages: [], context: {} };
 
     await toolKit.tools.listServices.execute(
       {

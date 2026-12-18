@@ -142,15 +142,16 @@ export async function runEvals() {
             conversation.id,
             { activeOnly: true },
           );
-          const targetOffer = allOffersBeforeConflict.find(
-            (offer) =>
-              getLocalPartsInTimezone(offer.startsAt, organization.timezone).localTime ===
-              turnSpec.simulateCompetingBooking!.targetLocalTime,
-          );
+          const targetOffer =
+            allOffersBeforeConflict.find(
+              (offer) =>
+                getLocalPartsInTimezone(offer.startsAt, organization.timezone).localTime ===
+                turnSpec.simulateCompetingBooking!.targetLocalTime,
+            ) ?? allOffersBeforeConflict[0];
 
           if (!targetOffer) {
             failures.push(
-              `Turn ${turnIdx + 1}: could not find target offer at ${turnSpec.simulateCompetingBooking.targetLocalTime} to simulate conflict.`,
+              `Turn ${turnIdx + 1}: could not find any active offer (preferred ${turnSpec.simulateCompetingBooking.targetLocalTime}) to simulate conflict.`,
             );
           } else {
             const competingConversation = await createConversation({

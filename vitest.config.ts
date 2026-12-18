@@ -4,6 +4,9 @@ import path from "node:path";
 export default defineConfig({
   test: {
     environment: "node",
+    env: {
+      AI_PROVIDER: "mock",
+    },
     include: ["tests/**/*.test.ts"],
     fileParallelism: false,
     testTimeout: 30000,

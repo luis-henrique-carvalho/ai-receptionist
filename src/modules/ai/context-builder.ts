@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { CoreMessage } from "ai";
+import type { ModelMessage } from "ai";
 import type {
   ConversationPreferences,
   ConversationWithMessagesDTO,
@@ -103,16 +103,16 @@ function formatActiveOffersSummary(offers: readonly TimeSlotOfferDTO[], timezone
 }
 
 /**
- * Converts recent conversation history into Vercel AI SDK CoreMessage entries,
+ * Converts recent conversation history into Vercel AI SDK ModelMessage entries,
  * ensuring the current customer message is present once at the end.
  */
 export function buildTurnMessages(
   history: readonly MessageDTO[],
   currentCustomerMessage: string,
   maxHistoryMessages: number = 12,
-): CoreMessage[] {
+): ModelMessage[] {
   const recent = history.slice(-maxHistoryMessages);
-  const messages: CoreMessage[] = recent.map((item) => ({
+  const messages: ModelMessage[] = recent.map((item) => ({
     role: item.role === "customer" ? "user" : "assistant",
     content: item.content,
   }));
@@ -136,7 +136,7 @@ export function buildTurnMessages(
 
 export type ReceptionistContext = {
   systemPrompt: string;
-  messages: CoreMessage[];
+  messages: ModelMessage[];
   referenceLocalDate: string;
   referenceLocalTime: string;
 };
@@ -174,7 +174,7 @@ export function buildReceptionistContext(params: {
     `1. Nunca invente serviços, preços, durações, profissionais ou horários. Utilize exclusivamente os dados reais retornados pelas ferramentas.`,
     `2. Antes de buscar disponibilidade quando a cliente informar ou alterar serviço, profissional, orçamento máximo, data ou período, chame "updatePreferences" e depois "checkAvailability".`,
     `3. Se faltarem informações básicas para buscar horários (ou se a cliente pedir apenas informações gerais), use "listServices" / "listProfessionals" e faça uma pergunta objetiva.`,
-    `4. Se "checkAvailability" retornar zero ofertas, informe com clareza que não há horários disponíveis dentro dos critérios informados e sugira alternativas reais dentro do catálogo (por exemplo, outro horário, outra profissional ou outro serviço no orçamento), sem fabricar vagas.`,
+    `4. Sempre que precisar verificar preços do catálogo ou conferir alternativas dentro de um orçamento (inclusive se "checkAvailability" retornar zero ofertas), chame "listServices" antes de responder. Se não houver opções disponíveis, informe com clareza e sugira alternativas reais retornadas pela ferramenta (como o serviço mais acessível), sem fabricar vagas.`,
     `5. Você NÃO confirma nem cria reservas diretamente. Se a cliente tentar confirmar por texto (ex.: "quero esse", "pode confirmar", "fechado"), oriente-a educadamente a clicar no botão "Confirmar horário" no card da opção desejada (ou esclarecer qual opção prefere se houver mais de uma).`,
     `6. Ao listar horários encontrados, informe serviço, profissional, data, horário de início, duração e preço em R$.`,
     ``,

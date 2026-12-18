@@ -17,14 +17,14 @@
     "evals": "tsx --conditions=react-server evals/run-evals.ts"
   },
   "dependencies": {
-    "@ai-sdk/google": "^1.2.19",
-    "@ai-sdk/openai": "^1.3.22",
+    "@ai-sdk/google": "^4.0.143",
+    "@ai-sdk/openai": "^4.0.137",
     "@hookform/resolvers": "^7.0.21",
     "@langfuse/otel": "^6.2.0",
     "@langfuse/tracing": "^6.2.0",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/sdk-node": "^0.223.3",
-    "ai": "^4.3.16",
+    "ai": "^7.1.9",
     "better-auth": "^1.2.7",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

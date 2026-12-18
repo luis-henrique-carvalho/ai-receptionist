@@ -36,7 +36,7 @@ export function createReceptionistTools(context: ScopedToolRuntimeContext) {
     listServices: tool({
       description:
         "Lists active services offered by the establishment, with optional maximum budget in cents and search term.",
-      parameters: ListServicesToolSchema,
+      inputSchema: ListServicesToolSchema,
       execute: async (rawArgs) => {
         const args = ListServicesToolSchema.parse(rawArgs);
         const services = await listServices({
@@ -76,7 +76,7 @@ export function createReceptionistTools(context: ScopedToolRuntimeContext) {
     listProfessionals: tool({
       description:
         "Lists active professionals for the establishment, optionally filtered by a specific service ID.",
-      parameters: ListProfessionalsToolSchema,
+      inputSchema: ListProfessionalsToolSchema,
       execute: async (rawArgs) => {
         const args = ListProfessionalsToolSchema.parse(rawArgs);
         const professionals = await listProfessionals({
@@ -106,7 +106,7 @@ export function createReceptionistTools(context: ScopedToolRuntimeContext) {
     updatePreferences: tool({
       description:
         "Updates customer scheduling preferences in the current conversation, increments conversation version when relevant criteria change, and invalidates incompatible active offers.",
-      parameters: UpdatePreferencesToolSchema,
+      inputSchema: UpdatePreferencesToolSchema,
       execute: async (rawArgs) => {
         const args = UpdatePreferencesToolSchema.parse(rawArgs);
         const result = await updateConversationPreferences({
@@ -152,7 +152,7 @@ export function createReceptionistTools(context: ScopedToolRuntimeContext) {
     checkAvailability: tool({
       description:
         "Checks real schedule availability and persists time slot offers bound to the current conversation version.",
-      parameters: CheckAvailabilityToolSchema,
+      inputSchema: CheckAvailabilityToolSchema,
       execute: async (rawArgs) => {
         const args = CheckAvailabilityToolSchema.parse(rawArgs);
 

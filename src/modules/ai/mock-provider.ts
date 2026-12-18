@@ -44,11 +44,20 @@ export type ParsedCustomerIntent = {
   greetingOnly: boolean;
 };
 
-function toolExecOptions(): ToolExecutionOptions {
+function toolExecOptions(): ToolExecutionOptions<Record<string, never>> {
   return {
     toolCallId: `mock_${randomUUID()}`,
     messages: [],
+    context: {},
   };
+}
+
+async function resolveToolResult<T>(result: AsyncIterable<T> | PromiseLike<T> | T): Promise<T> {
+  const value = await result;
+  if (value !== null && typeof value === "object" && Symbol.asyncIterator in value) {
+    throw new Error("Streaming tool results are not supported by mock provider.");
+  }
+  return value;
 }
 
 function parseBudgetCents(normalized: string): number | undefined {
@@ -371,11 +380,13 @@ export async function runMockReceptionistTurn(params: {
   }
 
   // 2) Always consult catalog when greeting, catalog inquiry, or budget/service change occurs.
-  const catalogResult = await tools.listServices.execute(
-    {
-      maxBudgetCents: intent.maxBudgetCents,
-    },
-    toolExecOptions(),
+  const catalogResult = await resolveToolResult(
+    tools.listServices.execute(
+      {
+        maxBudgetCents: intent.maxBudgetCents,
+      },
+      toolExecOptions(),
+    ),
   );
 
   // 3) Handle pure greeting or catalog/professionals inquiry without scheduling criteria.
@@ -389,7 +400,7 @@ export async function runMockReceptionistTurn(params: {
       !intent.requestsAvailability)
   ) {
     const professionalsResult = intent.asksProfessionals
-      ? await tools.listProfessionals.execute({}, toolExecOptions())
+      ? await resolveToolResult(tools.listProfessionals.execute({}, toolExecOptions()))
       : null;
 
     const servicesLines = catalogResult.services.map(
@@ -440,9 +451,8 @@ export async function runMockReceptionistTurn(params: {
     !intent.clearProfessional &&
     conversation.preferences.professionalId
   ) {
-    const eligibleForService = await tools.listProfessionals.execute(
-      { serviceId: intent.matchedService.id },
-      toolExecOptions(),
+    const eligibleForService = await resolveToolResult(
+      tools.listProfessionals.execute({ serviceId: intent.matchedService.id }, toolExecOptions()),
     );
     const stillEligible = eligibleForService.professionals.some(
       (prof) => prof.id === conversation.preferences.professionalId,
@@ -485,12 +495,14 @@ export async function runMockReceptionistTurn(params: {
   let invalidatedOffersCount = 0;
 
   if (hasPatch) {
-    const updated = await tools.updatePreferences.execute(
-      {
-        ...patch,
-        mode: "merge",
-      },
-      toolExecOptions(),
+    const updated = await resolveToolResult(
+      tools.updatePreferences.execute(
+        {
+          ...patch,
+          mode: "merge",
+        },
+        toolExecOptions(),
+      ),
     );
     effectivePreferences = updated.preferences;
     invalidatedOffersCount = updated.invalidatedOffersCount;
@@ -505,7 +517,7 @@ export async function runMockReceptionistTurn(params: {
   );
 
   if (!hasAnySearchPreference && !intent.requestsAvailability) {
-    const allCatalog = await tools.listServices.execute({}, toolExecOptions());
+    const allCatalog = await resolveToolResult(tools.listServices.execute({}, toolExecOptions()));
     const servicesLines = allCatalog.services.map(
       (s) => `• ${s.name} — ${s.priceFormatted} (${s.durationFormatted})`,
     );
@@ -515,24 +527,28 @@ export async function runMockReceptionistTurn(params: {
   }
 
   // 5) Query real availability and persist new offers bound to the latest conversation version.
-  const availabilityResult = await tools.checkAvailability.execute(
-    {
-      serviceId: effectivePreferences.serviceId,
-      professionalId: effectivePreferences.professionalId,
-      maxBudgetCents: effectivePreferences.maxBudgetCents,
-      date: effectivePreferences.date,
-      period: effectivePreferences.period,
-      maxOffers: 6,
-    },
-    toolExecOptions(),
+  const availabilityResult = await resolveToolResult(
+    tools.checkAvailability.execute(
+      {
+        serviceId: effectivePreferences.serviceId,
+        professionalId: effectivePreferences.professionalId,
+        maxBudgetCents: effectivePreferences.maxBudgetCents,
+        date: effectivePreferences.date,
+        period: effectivePreferences.period,
+        maxOffers: 6,
+      },
+      toolExecOptions(),
+    ),
   );
 
   if (!availabilityResult.ok) {
     if (availabilityResult.errorCode === "PROFESSIONAL_NOT_ELIGIBLE") {
       const eligibleProfs = effectivePreferences.serviceId
-        ? await tools.listProfessionals.execute(
-            { serviceId: effectivePreferences.serviceId },
-            toolExecOptions(),
+        ? await resolveToolResult(
+            tools.listProfessionals.execute(
+              { serviceId: effectivePreferences.serviceId },
+              toolExecOptions(),
+            ),
           )
         : null;
       const suggestion =
@@ -551,7 +567,7 @@ export async function runMockReceptionistTurn(params: {
   }
 
   if (availabilityResult.offers.length === 0) {
-    const allCatalog = await tools.listServices.execute({}, toolExecOptions());
+    const allCatalog = await resolveToolResult(tools.listServices.execute({}, toolExecOptions()));
     const budgetText =
       effectivePreferences.maxBudgetCents !== undefined
         ? ` até ${formatPriceCents(effectivePreferences.maxBudgetCents)}`

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { generateText } from "ai";
+import { generateText, stepCountIs } from "ai";
 import type { RastroTurno } from "@/db/schema";
 import { isLangfuseEnabled } from "@/infrastructure/observability/langfuse";
 import { ConversationNotFoundError, getConversation } from "@/modules/conversations/service";
@@ -98,23 +98,34 @@ export async function runReceptionistTurn(
         system: context.systemPrompt,
         messages: context.messages,
         tools: toolKit.tools,
-        maxSteps: MAX_AI_STEPS,
+        stopWhen: stepCountIs(MAX_AI_STEPS),
+        providerOptions:
+          resolved.provider === "google" && resolved.modelName.startsWith("gemini-3")
+            ? {
+                google: {
+                  thinkingConfig: {
+                    thinkingLevel: "low",
+                  },
+                },
+              }
+            : undefined,
         experimental_telemetry: {
           isEnabled: isLangfuseEnabled(),
           functionId: "receptionist-turn",
-          metadata: {
-            organizationId: organization.id,
-            conversationId: conversation.id,
-            turnId,
-          },
         },
       });
 
       reply = aiResult.text.trim();
-      inputTokens = Number.isFinite(aiResult.usage?.promptTokens) ? aiResult.usage.promptTokens : 0;
-      outputTokens = Number.isFinite(aiResult.usage?.completionTokens)
-        ? aiResult.usage.completionTokens
-        : 0;
+      inputTokens =
+        typeof aiResult.usage?.inputTokens === "number" &&
+        Number.isFinite(aiResult.usage.inputTokens)
+          ? aiResult.usage.inputTokens
+          : 0;
+      outputTokens =
+        typeof aiResult.usage?.outputTokens === "number" &&
+        Number.isFinite(aiResult.usage.outputTokens)
+          ? aiResult.usage.outputTokens
+          : 0;
 
       if (!reply) {
         reply =
