@@ -17,15 +17,15 @@ O escopo comportamental do MVP está em [PRD.md](PRD.md) e a linguagem do domín
 | React | Interfaces | Instalado |
 | Tailwind CSS | Estilização | Instalado |
 | shadcn/ui | Componentes de interface | Instalado |
-| React Hook Form | Formulários | Sob demanda |
+| React Hook Form | Formulários | Instalado (com `@hookform/resolvers`) |
 | Zod | Validação de fronteiras, contratos HTTP e ferramentas | Instalado |
 | PostgreSQL | Banco de dados principal | Instalado |
 | Drizzle ORM | Persistência e migrations SQL customizadas | Instalado |
 | Better Auth | Autenticação e organizações (multitenancy) | Instalado (auth base) / Plugin `organization` sob demanda |
-| Inngest | Eventos e execução durável assíncrona | Sob demanda |
+| Inngest | Eventos e execução durável assíncrona | Instalado (cliente, eventos e `/api/inngest`) |
 | Docker Compose | Desenvolvimento local (PostgreSQL) | Instalado |
 | Vitest | Testes unitários e de integração | Instalado |
-| Playwright | Testes end-to-end | Sob demanda |
+| Playwright | Testes end-to-end | Instalado (`playwright.config.ts` e smoke E2E) |
 
 ### Inteligência artificial
 
@@ -34,9 +34,9 @@ O escopo comportamental do MVP está em [PRD.md](PRD.md) e a linguagem do domín
 | Vercel AI SDK | Integração com LLMs, Structured Outputs e ferramentas | Instalado |
 | OpenAI GPT-5.4 mini | Modelo inicial para experimentação (`@ai-sdk/openai`; `@ai-sdk/google` também disponível para comparação em evals) | Configurável por env |
 | Zod | Contratos de Structured Outputs e argumentos de ferramentas | Instalado |
-| pgvector | Armazenamento e busca de embeddings no PostgreSQL | Sob demanda |
-| Langfuse | Observabilidade e avaliações de IA | Sob demanda |
-| OpenTelemetry | Rastreamento distribuído de execução | Sob demanda |
+| pgvector | Armazenamento e busca de embeddings no PostgreSQL | Instalado (`pgvector/pgvector:pg17` e extensão `vector`) |
+| Langfuse | Observabilidade e avaliações de IA | Instalado (`@langfuse/tracing`, `@langfuse/otel`, opcional via env) |
+| OpenTelemetry | Rastreamento distribuído de execução | Instalado (`src/instrumentation.ts` + `@opentelemetry/sdk-node`) |
 
 ### Integrações externas
 
@@ -312,7 +312,7 @@ Estrutura modular alvo para organizar a evolução do monólito em `ai-reception
 | `tests/` | Testes unitários, de integração com PostgreSQL e E2E |
 | `docs/` | Arquitetura, PRD, decisões e aprendizados |
 
-> Na base atual inicializada, `src/db/`, `src/lib/` e `src/app/` já existem para sustentar o esqueleto; os diretórios em `src/modules/`, `src/infrastructure/`, `src/inngest/` e `evals/` são introduzidos incrementalmente conforme cada entrega.
+> Na base configurada, `src/db/`, `src/lib/` e `src/app/` convivem com os diretórios estruturais em `src/modules/`, `src/infrastructure/` (incluindo ponte para `@/db` e observabilidade), `src/inngest/`, `evals/` e `tests/{unit,integration,e2e}/`, prontos para receber as entregas incrementais.
 
 ### Organização interna de cada módulo (`vertical slice`)
 

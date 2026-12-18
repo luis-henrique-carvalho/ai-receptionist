@@ -17,12 +17,12 @@ describe("base setup", () => {
     expect(["mock", "openai", "google"]).toContain(env.AI_PROVIDER);
   });
 
-  it("conecta ao PostgreSQL com extensao btree_gist e tabelas migradas", async () => {
+  it("conecta ao PostgreSQL com extensoes pgcrypto, btree_gist e vector e tabelas migradas", async () => {
     const extensions = await client<{ extname: string }[]>`
-      SELECT extname FROM pg_extension WHERE extname IN ('pgcrypto', 'btree_gist')
+      SELECT extname FROM pg_extension WHERE extname IN ('pgcrypto', 'btree_gist', 'vector')
     `;
     const names = extensions.map((row) => row.extname).sort();
-    expect(names).toEqual(["btree_gist", "pgcrypto"]);
+    expect(names).toEqual(["btree_gist", "pgcrypto", "vector"]);
 
     const tables = await client<{ tablename: string }[]>`
       SELECT tablename
