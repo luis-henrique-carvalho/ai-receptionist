@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { RastroTurno } from "@/db/schema";
+import type { OrganizationDTO } from "@/modules/organizations/schemas";
+import type { AppointmentStatus, TimeSlotOfferStatus } from "@/modules/scheduling/schemas";
 
 export const TimePeriodPreferenceSchema = z.enum(["morning", "afternoon", "evening", "any"]);
 export type TimePeriodPreference = z.infer<typeof TimePeriodPreferenceSchema>;
@@ -104,4 +106,77 @@ export type UpdateConversationPreferencesResult = {
   conversation: ConversationDTO;
   invalidatedOfferIds: string[];
   versionIncremented: boolean;
+};
+
+export type SerializedConversationDTO = {
+  id: string;
+  organizationId: string;
+  preferences: ConversationPreferences;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SerializedMessageDTO = {
+  id: string;
+  conversationId: string;
+  organizationId: string;
+  role: MessageRole;
+  content: string;
+  offerIds: string[] | null;
+  trace: RastroTurno | null;
+  createdAt: string;
+};
+
+export type SerializedTimeSlotOfferDTO = {
+  id: string;
+  conversationId: string;
+  organizationId: string;
+  serviceId: string;
+  serviceName: string;
+  professionalId: string;
+  professionalName: string;
+  startsAt: string;
+  endsAt: string;
+  presentedPriceCents: number;
+  presentedDurationMinutes: number;
+  conversationVersion: number;
+  status: TimeSlotOfferStatus;
+  invalidationReason: string | null;
+  createdAt: string;
+};
+
+export type SerializedAppointmentDTO = {
+  id: string;
+  organizationId: string;
+  offerId: string;
+  conversationId: string;
+  serviceId: string;
+  serviceName: string;
+  professionalId: string;
+  professionalName: string;
+  customerName: string;
+  startsAt: string;
+  endsAt: string;
+  confirmedPriceCents: number;
+  confirmedDurationMinutes: number;
+  status: AppointmentStatus;
+  createdAt: string;
+};
+
+export type CatalogServiceSummaryDTO = {
+  id: string;
+  name: string;
+  description: string;
+  priceCents: number;
+  durationMinutes: number;
+};
+
+export type ChatStateDTO = {
+  organization: OrganizationDTO;
+  conversation: SerializedConversationDTO | null;
+  messages: SerializedMessageDTO[];
+  offers: SerializedTimeSlotOfferDTO[];
+  appointments: SerializedAppointmentDTO[];
+  catalogSummary: CatalogServiceSummaryDTO[];
 };

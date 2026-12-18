@@ -1,34 +1,39 @@
-import Link from "next/link";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ChatWorkbench } from "@/modules/conversations/components/chat-workbench";
+import { loadChatStateBySlug } from "@/modules/conversations/chat-state";
+import { readVisitorSessionFromCookies } from "@/modules/conversations/visitor-session";
+import { OrganizationNotFoundError } from "@/modules/organizations/service";
 
-export default function HomePage() {
-  return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center gap-6 px-4 py-12">
-      <div className="flex flex-col gap-2">
-        <Badge variant="secondary" className="w-fit">
-          Base configurada
-        </Badge>
-        <h1 className="text-3xl font-semibold tracking-tight">AI Receptionist</h1>
-        <p className="text-muted-foreground">
-          Ambiente base de atendimento e agendamento pronto para o desenvolvimento do Marco 1.
-        </p>
-      </div>
+export const dynamic = "force-dynamic";
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Estrutura do projeto</CardTitle>
-          <CardDescription>
-            Next.js App Router, Tailwind CSS, shadcn/ui, Better Auth, Drizzle e PostgreSQL configurados.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-3">
-          <Button asChild variant="outline">
-            <Link href="/api/health">Verificar healthcheck</Link>
-          </Button>
-        </CardContent>
-      </Card>
-    </main>
-  );
+const DEMO_ORGANIZATION_SLUG = "salao-ambar";
+
+export default async function HomePage() {
+  try {
+    const session = await readVisitorSessionFromCookies();
+    const initialState = await loadChatStateBySlug({
+      organizationSlug: DEMO_ORGANIZATION_SLUG,
+      session,
+    });
+
+    return <ChatWorkbench initialState={initialState} />;
+  } catch (error) {
+    const isMissingDemo = error instanceof OrganizationNotFoundError;
+    return (
+      <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-4 px-4 py-12">
+        <Alert variant="destructive">
+          <AlertTitle>
+            {isMissingDemo
+              ? "Estabelecimento de demonstração não encontrado"
+              : "Banco de dados indisponível"}
+          </AlertTitle>
+          <AlertDescription>
+            {isMissingDemo
+              ? 'Execute "pnpm db:seed" para provisionar os dados fictícios do Salão Âmbar.'
+              : 'Verifique a conexão com o PostgreSQL e execute "pnpm db:migrate && pnpm db:seed".'}
+          </AlertDescription>
+        </Alert>
+      </main>
+    );
+  }
 }
